@@ -30,6 +30,7 @@ exp/
 UROP_*.md
 *report*
 *Report*
+colab.ipynb
 
 # Large intermediate checkpoints (keep epoch-0030 for demo)
 checkpoints/epoch-000*.pt
