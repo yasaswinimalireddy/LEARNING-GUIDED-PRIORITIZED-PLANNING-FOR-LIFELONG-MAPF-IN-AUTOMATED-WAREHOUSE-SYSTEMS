@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RL-RH-PP: Single Agent Lifecycle Interactive Demonstration</title>
+<style>
+  :root {
+    --bg-main: #0f172a;
+    --bg-card: #1e293b;
+    --bg-card-hover: #334155;
+    --accent-blue: #38bdf8;
+    --accent-cyan: #06b6d4;
+    --accent-green: #22c55e;
+    --accent-yellow: #eab308;
+    --accent-orange: #f97316;
+    --accent-red: #ef4444;
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+    --border-color: #334155;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  body { background: var(--bg-main); color: var(--text-primary); min-height: 100vh; padding: 20px; }
+  
+  header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 16px; margin-bottom: 20px; }
+  header h1 { font-size: 22px; font-weight: 700; color: var(--accent-blue); }
+  header .badge { background: rgba(56, 189, 248, 0.15); color: var(--accent-blue); padding: 4px 10px; border-radius: 9999px; font-size: 13px; font-weight: 600; border: 1px solid rgba(56, 189, 248, 0.3); }
+
+  .dashboard-grid { display: grid; grid-template-columns: 1fr 420px; gap: 20px; }
+  @media (max-width: 1100px) { .dashboard-grid { grid-template-columns: 1fr; } }
+
+  .card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 16px; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3); }
+  .card h2 { font-size: 16px; font-weight: 600; margin-bottom: 12px; color: var(--text-primary); display: flex; align-items: center; gap: 8px; }
+  .card h2 .icon { color: var(--accent-blue); }
+
+  .canvas-container { position: relative; background: #090d16; border-radius: 8px; border: 1px solid var(--border-color); overflow: hidden; display: flex; justify-content: center; align-items: center; min-height: 520px; }
+  canvas { display: block; image-rendering: pixelated; }
+
+  .controls-bar { margin-top: 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: rgba(15, 23, 42, 0.6); padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border-color); }
+  button { background: var(--accent-blue); color: #0f172a; border: none; border-radius: 6px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 6px; }
+  button:hover { background: #7dd3fc; }
+  button.secondary { background: var(--bg-card-hover); color: var(--text-primary); }
+  button.secondary:hover { background: #475569; }
+  
+  .slider-wrapper { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 180px; }
+  input[type="range"] { flex: 1; accent-color: var(--accent-blue); cursor: pointer; }
+
+  .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
+  .stat-box { background: rgba(15, 23, 42, 0.5); padding: 10px; border-radius: 8px; border: 1px solid var(--border-color); text-align: center; }
+  .stat-box .label { font-size: 11px; color: var(--text-secondary); text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; }
+  .stat-box .val { font-size: 18px; font-weight: 700; color: var(--accent-cyan); margin-top: 2px; }
+
+  .sidebar { display: flex; flex-direction: column; gap: 16px; }
+
+  .timeline { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
+  .timeline-item { background: rgba(15, 23, 42, 0.5); border-left: 3px solid var(--accent-blue); padding: 8px 12px; border-radius: 0 6px 6px 0; font-size: 12px; cursor: pointer; transition: background 0.15s; }
+  .timeline-item:hover, .timeline-item.active { background: var(--bg-card-hover); }
+  .timeline-item.active { border-left-color: var(--accent-green); }
+
+  .data-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+  .data-table th, .data-table td { padding: 6px 8px; text-align: left; border-bottom: 1px solid rgba(51, 65, 85, 0.6); }
+  .data-table th { color: var(--text-secondary); font-weight: 600; }
+  .data-table td { color: var(--text-primary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; margin-top: 10px; padding: 10px; background: rgba(15, 23, 42, 0.4); border-radius: 8px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 3px; }
+
+  .explainer-box { background: rgba(56, 189, 248, 0.05); border: 1px solid rgba(56, 189, 248, 0.2); border-radius: 8px; padding: 12px; font-size: 12px; line-height: 1.5; color: #cbd5e1; }
+  .explainer-box strong { color: var(--accent-blue); }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg-main); }
+  ::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>RL-RH-PP: Single Agent Lifecycle Interactive Visualizer</h1>
+    <p style="color: var(--text-secondary); font-size: 13px; margin-top: 2px;">
+      Demonstrating Agent Perception, PPO Priority Ordering, Safe Interval Path Planning (SIPP), and Rolling-Horizon Execution.
+    </p>
+  </div>
+  <div class="badge">SYMBOTIC WAREHOUSE &bull; AGENT #<span id="badge-agent-id">0</span></div>
+</header>
+
+<div class="dashboard-grid">
+  <!-- Main Simulation Viewport -->
+  <div class="card">
+    <h2><span class="icon">&#9658;</span> Live Simulation & Spatial Grid (33 Rows &times; 39 Cols)</h2>
+    <div class="canvas-container">
+      <canvas id="simCanvas"></canvas>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls-bar">
+      <button id="playBtn" onclick="togglePlay()">&#9654; Play</button>
+      <button class="secondary" onclick="stepFrame(-1)">&#9664; Prev</button>
+      <button class="secondary" onclick="stepFrame(1)">Next &#9654;</button>
+      <button class="secondary" onclick="resetSim()">&#8634; Reset</button>
+
+      <div class="slider-wrapper">
+        <span style="font-size: 12px; color: var(--text-secondary);">Window:</span>
+        <input type="range" id="frameSlider" min="0" max="10" value="0" oninput="onSliderChange(this.value)">
+        <span id="frameCounter" style="font-size: 13px; font-weight: 700; min-width: 45px;">0 / 0</span>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary);">
+        <span>Speed:</span>
+        <select id="speedSelect" onchange="changeSpeed(this.value)" style="background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px; padding: 4px 6px;">
+          <option value="1200">0.5x</option>
+          <option value="600" selected>1.0x</option>
+          <option value="300">2.0x</option>
+          <option value="150">4.0x</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Live Performance Stats -->
+    <div class="stats-row">
+      <div class="stat-box">
+        <div class="label">Current Position</div>
+        <div class="val" id="stat-pos">(0, 0)</div>
+      </div>
+      <div class="stat-box">
+        <div class="label">Priority Rank</div>
+        <div class="val" id="stat-rank">#0 / 80</div>
+      </div>
+      <div class="stat-box">
+        <div class="label">Distance to Goal</div>
+        <div class="val" id="stat-dis">0.0</div>
+      </div>
+      <div class="stat-box">
+        <div class="label">Tasks Completed</div>
+        <div class="val" id="stat-tasks" style="color: var(--accent-green);">0</div>
+      </div>
+    </div>
+
+    <!-- Legend -->
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot" style="background: #ef4444; border: 2px solid #fff;"></div> Focus Agent (Live)</div>
+      <div class="legend-item"><div class="legend-dot" style="background: #22c55e;"></div> Goal Location</div>
+      <div class="legend-item"><div class="legend-dot" style="background: #eab308;"></div> Start Location</div>
+      <div class="legend-item"><div class="legend-dot" style="background: rgba(56, 189, 248, 0.4);"></div> SIPP Horizon Path (W_p=20)</div>
+      <div class="legend-item"><div class="legend-dot" style="background: #3b82f6;"></div> Physical Movement (W_s=5)</div>
+      <div class="legend-item"><div class="legend-dot" style="background: #475569;"></div> Other Warehouse Robots (79)</div>
+      <div class="legend-item"><div class="legend-dot" style="background: #1e293b; border: 1px solid #475569;"></div> Racks / Workstations</div>
+    </div>
+  </div>
+
+  <!-- Sidebar: Agent Internals & Step Breakdown -->
+  <div class="sidebar">
+    <!-- Perception & Observation Box -->
+    <div class="card">
+      <h2><span class="icon">&#128065;</span> Agent Perception & Observation Space</h2>
+      <div class="explainer-box">
+        <strong>Observation Tensor Shape:</strong> <code>(80, 40)</code><br>
+        <strong>Focus Agent #<span id="obs-agent-id">0</span> Vector:</strong> 40 sequence steps along unconstrained shortest path.<br>
+        <strong>Padding Token:</strong> <code>1287</code> (Grid cells = 33 &times; 39 = 1287).
+      </div>
+      <table class="data-table">
+        <tr><th>Attribute</th><th>Current Value</th></tr>
+        <tr><td>Current Coordinate</td><td id="table-curr-coord">-</td></tr>
+        <tr><td>Assigned Target Goal</td><td id="table-goal-coord">-</td></tr>
+        <tr><td>Immediate Action Vector</td><td id="table-action-vec">-</td></tr>
+        <tr><td>PPO Critic Value V(s)</td><td id="table-critic-val">-</td></tr>
+        <tr><td>Total Distance Traveled</td><td id="table-dist-val">0 steps</td></tr>
+        <tr><td>Planning SIPP Status</td><td id="table-sipp-status" style="color: var(--accent-green);">Conflict-Free (0 Failures)</td></tr>
+      </table>
+    </div>
+
+    <!-- Step-by-Step Lifecycle Breakdown -->
+    <div class="card">
+      <h2><span class="icon">&#9881;</span> Agent-Environment Cycle Breakdown</h2>
+      <div class="explainer-box" style="margin-bottom: 10px;">
+        1. <strong>Perceive:</strong> C++ computes unconstrained shortest path to current goal.<br>
+        2. <strong>PPO Decision:</strong> Transformer orders all 80 agents by priority.<br>
+        3. <strong>SIPP Solve:</strong> Higher priority agents reserve space; focus agent navigates around them.<br>
+        4. <strong>Execute:</strong> Move 5 steps in warehouse; re-plan at rolling horizon.
+      </div>
+      <div class="timeline" id="timelineList"></div>
+    </div>
+
+    <!-- PPO Role Explanation -->
+    <div class="card">
+      <h2><span class="icon">&#129302;</span> What PPO Does vs Doesn't Do</h2>
+      <div style="font-size: 12px; color: #cbd5e1; line-height: 1.5;">
+        <p style="margin-bottom: 8px;">
+          <strong style="color: var(--accent-green);">&#10004; PPO Does:</strong> Learns the strategic global priority order &pi; over all 80 agents. Agents with tight deadlines or congested bottleneck paths get higher priority.
+        </p>
+        <p>
+          <strong style="color: var(--accent-red);">&#10008; PPO Does Not:</strong> Direct individual robot wheel motors or step coordinates. Safe, collision-free obstacle avoidance is guaranteed deterministically by SIPP!
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Injected simulation data
+  const SIM_DATA = {"metadata": {"scenario": "SYMBOTIC", "rows": 33, "cols": 39, "total_cells": 1287, "agent_num": 80, "focus_agent": 0, "initial_pos": {"row": 22, "col": 26}, "simulation_window": 5, "planning_window": 20, "observation_window": 40, "total_windows": 15}, "grid": [["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], ["@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@", "a", "@"], [".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", "."], [".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", "."], [".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", "."], [".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", "."], [".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", "."], ["@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@"], ["@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@"], ["@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@"], ["@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@"], ["@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "o", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@", "@", "i", "@"], ["@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@"], ["@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@"], ["@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@", "@", "r", "@"]], "frames": [{"window": 0, "timestep": 0, "agent_id": 0, "current_pos": {"row": 22, "col": 17, "loc": 875}, "target_pos": {"row": 15, "col": 9, "loc": 594}, "priority_rank": 40, "priority_percentile": 50.0, "critic_value": -32.8524, "reward": -19.0, "distance_to_goal": 19.0, "num_failed_calls": 0, "tasks_completed": 3, "total_distance_traveled": 4, "goal_reached": true, "unconstrained_path": [[22, 26], [22, 25], [22, 24], [22, 23], [22, 22], [22, 21], [22, 20], [22, 19], [22, 18], [22, 17], [22, 16], [22, 15], [22, 14], [22, 13], [22, 12], [22, 11], [22, 10], [22, 9], [21, 9], [20, 9], [19, 9], [18, 9], [17, 9], [16, 9], [15, 9]], "executed_window": [{"loc": 879, "row": 22, "col": 21, "timestep": 0}, {"loc": 878, "row": 22, "col": 20, "timestep": 1}, {"loc": 877, "row": 22, "col": 19, "timestep": 2}, {"loc": 876, "row": 22, "col": 18, "timestep": 3}, {"loc": 875, "row": 22, "col": 17, "timestep": 4}], "cumulative_path": [[22, 26], [22, 20], [22, 19], [22, 18], [22, 17]], "other_agents_pos": [{"id": 1, "row": 19, "col": 11}, {"id": 2, "row": 17, "col": 23}, {"id": 3, "row": 20, "col": 20}, {"id": 4, "row": 24, "col": 16}, {"id": 5, "row": 20, "col": 32}, {"id": 6, "row": 23, "col": 13}, {"id": 7, "row": 24, "col": 26}, {"id": 8, "row": 20, "col": 21}, {"id": 9, "row": 20, "col": 30}, {"id": 10, "row": 21, "col": 22}, {"id": 11, "row": 21, "col": 33}, {"id": 12, "row": 24, "col": 4}, {"id": 13, "row": 23, "col": 11}, {"id": 14, "row": 17, "col": 25}, {"id": 15, "row": 23, "col": 19}, {"id": 16, "row": 24, "col": 21}, {"id": 17, "row": 26, "col": 1}, {"id": 18, "row": 20, "col": 11}, {"id": 19, "row": 25, "col": 31}, {"id": 20, "row": 23, "col": 14}, {"id": 21, "row": 24, "col": 32}, {"id": 22, "row": 24, "col": 20}, {"id": 23, "row": 22, "col": 12}, {"id": 24, "row": 23, "col": 29}, {"id": 25, "row": 20, "col": 17}, {"id": 26, "row": 23, "col": 18}, {"id": 27, "row": 21, "col": 17}, {"id": 28, "row": 21, "col": 25}, {"id": 29, "row": 25, "col": 13}, {"id": 30, "row": 24, "col": 30}, {"id": 31, "row": 26, "col": 25}, {"id": 32, "row": 21, "col": 12}, {"id": 33, "row": 21, "col": 30}, {"id": 34, "row": 20, "col": 13}, {"id": 35, "row": 22, "col": 14}, {"id": 36, "row": 22, "col": 2}, {"id": 37, "row": 19, "col": 13}, {"id": 38, "row": 27, "col": 19}, {"id": 39, "row": 22, "col": 15}, {"id": 40, "row": 20, "col": 16}, {"id": 41, "row": 16, "col": 27}, {"id": 42, "row": 24, "col": 13}, {"id": 43, "row": 20, "col": 25}, {"id": 44, "row": 22, "col": 18}, {"id": 45, "row": 24, "col": 22}, {"id": 46, "row": 20, "col": 27}, {"id": 47, "row": 21, "col": 20}, {"id": 48, "row": 24, "col": 1}, {"id": 49, "row": 20, "col": 19}, {"id": 50, "row": 20, "col": 5}, {"id": 51, "row": 24, "col": 7}, {"id": 52, "row": 26, "col": 16}, {"id": 53, "row": 25, "col": 1}, {"id": 54, "row": 26, "col": 22}, {"id": 55, "row": 21, "col": 10}, {"id": 56, "row": 27, "col": 4}, {"id": 57, "row": 23, "col": 12}, {"id": 58, "row": 22, "col": 29}, {"id": 59, "row": 20, "col": 28}, {"id": 60, "row": 22, "col": 27}, {"id": 61, "row": 20, "col": 14}, {"id": 62, "row": 22, "col": 17}, {"id": 63, "row": 26, "col": 37}, {"id": 64, "row": 24, "col": 28}, {"id": 65, "row": 24, "col": 19}, {"id": 66, "row": 23, "col": 7}, {"id": 67, "row": 27, "col": 10}, {"id": 68, "row": 21, "col": 9}, {"id": 69, "row": 24, "col": 11}, {"id": 70, "row": 19, "col": 5}, {"id": 71, "row": 22, "col": 13}, {"id": 72, "row": 23, "col": 17}, {"id": 73, "row": 21, "col": 18}, {"id": 74, "row": 24, "col": 31}, {"id": 75, "row": 20, "col": 33}, {"id": 76, "row": 24, "col": 37}, {"id": 77, "row": 23, "col": 6}, {"id": 78, "row": 24, "col": 33}, {"id": 79, "row": 26, "col": 13}]}, {"window": 1, "timestep": 5, "agent_id": 0, "current_pos": {"row": 21, "col": 14, "loc": 833}, "target_pos": {"row": 15, "col": 9, "loc": 594}, "priority_rank": 11, "priority_percentile": 86.2, "critic_value": -32.8526, "reward": -116.0, "distance_to_goal": 16.0, "num_failed_calls": 1, "tasks_completed": 3, "total_distance_traveled": 8, "goal_reached": false, "unconstrained_path": [[22, 21], [22, 20], [22, 19], [22, 18], [22, 17], [22, 16], [22, 15], [22, 14], [22, 13], [22, 12], [22, 11], [22, 10], [22, 9], [21, 9], [20, 9], [19, 9], [18, 9], [17, 9], [16, 9], [15, 9]], "executed_window": [{"loc": 836, "row": 21, "col": 17, "timestep": 0}, {"loc": 836, "row": 21, "col": 17, "timestep": 1}, {"loc": 835, "row": 21, "col": 16, "timestep": 2}, {"loc": 834, "row": 21, "col": 15, "timestep": 3}, {"loc": 833, "row": 21, "col": 14, "timestep": 4}], "cumulative_path": [[22, 26], [22, 20], [22, 19], [22, 18], [22, 17], [21, 17], [21, 16], [21, 15], [21, 14]], "other_agents_pos": [{"id": 1, "row": 14, "col": 11}, {"id": 2, "row": 12, "col": 23}, {"id": 3, "row": 20, "col": 25}, {"id": 4, "row": 20, "col": 15}, {"id": 5, "row": 16, "col": 31}, {"id": 6, "row": 23, "col": 17}, {"id": 7, "row": 24, "col": 21}, {"id": 8, "row": 20, "col": 26}, {"id": 9, "row": 20, "col": 32}, {"id": 10, "row": 23, "col": 19}, {"id": 11, "row": 21, "col": 28}, {"id": 12, "row": 22, "col": 1}, {"id": 13, "row": 22, "col": 7}, {"id": 14, "row": 12, "col": 25}, {"id": 15, "row": 20, "col": 21}, {"id": 16, "row": 24, "col": 16}, {"id": 17, "row": 22, "col": 2}, {"id": 18, "row": 20, "col": 16}, {"id": 19, "row": 24, "col": 29}, {"id": 20, "row": 22, "col": 18}, {"id": 21, "row": 24, "col": 27}, {"id": 22, "row": 24, "col": 15}, {"id": 23, "row": 21, "col": 8}, {"id": 24, "row": 23, "col": 24}, {"id": 25, "row": 21, "col": 21}, {"id": 26, "row": 24, "col": 14}, {"id": 27, "row": 20, "col": 17}, {"id": 28, "row": 22, "col": 21}, {"id": 29, "row": 20, "col": 13}, {"id": 30, "row": 24, "col": 25}, {"id": 31, "row": 24, "col": 22}, {"id": 32, "row": 22, "col": 15}, {"id": 33, "row": 21, "col": 25}, {"id": 34, "row": 20, "col": 18}, {"id": 35, "row": 22, "col": 9}, {"id": 36, "row": 21, "col": 6}, {"id": 37, "row": 14, "col": 13}, {"id": 38, "row": 24, "col": 18}, {"id": 39, "row": 21, "col": 19}, {"id": 40, "row": 16, "col": 17}, {"id": 41, "row": 11, "col": 27}, {"id": 42, "row": 21, "col": 13}, {"id": 43, "row": 17, "col": 25}, {"id": 44, "row": 20, "col": 20}, {"id": 45, "row": 24, "col": 17}, {"id": 46, "row": 20, "col": 30}, {"id": 47, "row": 22, "col": 24}, {"id": 48, "row": 20, "col": 2}, {"id": 49, "row": 20, "col": 24}, {"id": 50, "row": 21, "col": 7}, {"id": 51, "row": 20, "col": 8}, {"id": 52, "row": 21, "col": 16}, {"id": 53, "row": 20, "col": 1}, {"id": 54, "row": 24, "col": 19}, {"id": 55, "row": 20, "col": 14}, {"id": 56, "row": 22, "col": 4}, {"id": 57, "row": 22, "col": 16}, {"id": 58, "row": 18, "col": 29}, {"id": 59, "row": 18, "col": 31}, {"id": 60, "row": 17, "col": 27}, {"id": 61, "row": 20, "col": 19}, {"id": 62, "row": 22, "col": 20}, {"id": 63, "row": 24, "col": 34}, {"id": 64, "row": 24, "col": 23}, {"id": 65, "row": 22, "col": 17}, {"id": 66, "row": 23, "col": 2}, {"id": 67, "row": 22, "col": 10}, {"id": 68, "row": 20, "col": 12}, {"id": 69, "row": 22, "col": 13}, {"id": 70, "row": 14, "col": 5}, {"id": 71, "row": 22, "col": 8}, {"id": 72, "row": 21, "col": 15}, {"id": 73, "row": 20, "col": 22}, {"id": 74, "row": 24, "col": 26}, {"id": 75, "row": 21, "col": 29}, {"id": 76, "row": 24, "col": 32}, {"id": 77, "row": 23, "col": 1}, {"id": 78, "row": 24, "col": 28}, {"id": 79, "row": 24, "col": 10}]}, {"window": 2, "timestep": 10, "agent_id": 0, "current_pos": {"row": 20, "col": 14, "loc": 794}, "target_pos": {"row": 15, "col": 9, "loc": 594}, "priority_rank": 13, "priority_percentile": 83.8, "critic_value": -32.8528, "reward": -315.0, "distance_to_goal": 15.0, "num_failed_calls": 3, "tasks_completed": 11, "total_distance_traveled": 12, "goal_reached": true, "unconstrained_path": [[21, 17], [21, 16], [21, 15], [21, 14], [21, 13], [21, 12], [21, 11], [21, 10], [21, 9], [20, 9], [19, 9], [18, 9], [17, 9], [16, 9], [15, 9]], "executed_window": [{"loc": 836, "row": 21, "col": 17, "timestep": 0}, {"loc": 797, "row": 20, "col": 17, "timestep": 1}, {"loc": 796, "row": 20, "col": 16, "timestep": 2}, {"loc": 795, "row": 20, "col": 15, "timestep": 3}, {"loc": 794, "row": 20, "col": 14, "timestep": 4}], "cumulative_path": [[22, 26], [22, 20], [22, 19], [22, 18], [22, 17], [21, 17], [21, 16], [21, 15], [21, 14], [20, 17], [20, 16], [20, 15], [20, 14]], "other_agents_pos": [{"id": 1, "row": 19, "col": 11}, {"id": 2, "row": 7, "col": 23}, {"id": 3, "row": 20, "col": 28}, {"id": 4, "row": 15, "col": 15}, {"id": 5, "row": 11, "col": 31}, {"id": 6, "row": 22, "col": 17}, {"id": 7, "row": 24, "col": 16}, {"id": 8, "row": 20, "col": 31}, {"id": 9, "row": 20, "col": 37}, {"id": 10, "row": 23, "col": 14}, {"id": 11, "row": 17, "col": 27}, {"id": 12, "row": 17, "col": 1}, {"id": 13, "row": 21, "col": 7}, {"id": 14, "row": 7, "col": 25}, {"id": 15, "row": 20, "col": 26}, {"id": 16, "row": 24, "col": 11}, {"id": 17, "row": 22, "col": 7}, {"id": 18, "row": 20, "col": 20}, {"id": 19, "row": 24, "col": 24}, {"id": 20, "row": 18, "col": 19}, {"id": 21, "row": 24, "col": 22}, {"id": 22, "row": 23, "col": 11}, {"id": 23, "row": 18, "col": 7}, {"id": 24, "row": 23, "col": 19}, {"id": 25, "row": 17, "col": 21}, {"id": 26, "row": 24, "col": 9}, {"id": 27, "row": 20, "col": 16}, {"id": 28, "row": 22, "col": 18}, {"id": 29, "row": 20, "col": 15}, {"id": 30, "row": 24, "col": 20}, {"id": 31, "row": 23, "col": 18}, {"id": 32, "row": 22, "col": 16}, {"id": 33, "row": 22, "col": 21}, {"id": 34, "row": 20, "col": 22}, {"id": 35, "row": 19, "col": 7}, {"id": 36, "row": 20, "col": 10}, {"id": 37, "row": 9, "col": 13}, {"id": 38, "row": 24, "col": 15}, {"id": 39, "row": 21, "col": 21}, {"id": 40, "row": 19, "col": 17}, {"id": 41, "row": 6, "col": 27}, {"id": 42, "row": 17, "col": 13}, {"id": 43, "row": 19, "col": 25}, {"id": 44, "row": 20, "col": 25}, {"id": 45, "row": 24, "col": 12}, {"id": 46, "row": 20, "col": 35}, {"id": 47, "row": 20, "col": 27}, {"id": 48, "row": 22, "col": 5}, {"id": 49, "row": 18, "col": 27}, {"id": 50, "row": 20, "col": 11}, {"id": 51, "row": 21, "col": 12}, {"id": 52, "row": 21, "col": 14}, {"id": 53, "row": 20, "col": 6}, {"id": 54, "row": 24, "col": 14}, {"id": 55, "row": 21, "col": 15}, {"id": 56, "row": 20, "col": 7}, {"id": 57, "row": 21, "col": 16}, {"id": 58, "row": 13, "col": 29}, {"id": 59, "row": 19, "col": 31}, {"id": 60, "row": 12, "col": 27}, {"id": 61, "row": 20, "col": 23}, {"id": 62, "row": 21, "col": 22}, {"id": 63, "row": 22, "col": 31}, {"id": 64, "row": 24, "col": 18}, {"id": 65, "row": 22, "col": 12}, {"id": 66, "row": 19, "col": 1}, {"id": 67, "row": 22, "col": 13}, {"id": 68, "row": 20, "col": 14}, {"id": 69, "row": 22, "col": 15}, {"id": 70, "row": 9, "col": 5}, {"id": 71, "row": 20, "col": 5}, {"id": 72, "row": 22, "col": 14}, {"id": 73, "row": 16, "col": 23}, {"id": 74, "row": 24, "col": 21}, {"id": 75, "row": 21, "col": 24}, {"id": 76, "row": 24, "col": 27}, {"id": 77, "row": 18, "col": 1}, {"id": 78, "row": 22, "col": 25}, {"id": 79, "row": 24, "col": 5}]}, {"window": 3, "timestep": 15, "agent_id": 0, "current_pos": {"row": 20, "col": 16, "loc": 796}, "target_pos": {"row": 15, "col": 9, "loc": 594}, "priority_rank": 45, "priority_percentile": 43.8, "critic_value": -32.8521, "reward": -415.0, "distance_to_goal": 15.0, "num_failed_calls": 4, "tasks_completed": 11, "total_distance_traveled": 16, "goal_reached": false, "unconstrained_path": [[21, 17], [21, 16], [21, 15], [21, 14], [21, 13], [21, 12], [21, 11], [21, 10], [21, 9], [20, 9], [19, 9], [18, 9], [17, 9], [16, 9], [15, 9]], "executed_window": [{"loc": 796, "row": 20, "col": 16, "timestep": 0}, {"loc": 835, "row": 21, "col": 16, "timestep": 1}, {"loc": 874, "row": 22, "col": 16, "timestep": 2}, {"loc": 835, "row": 21, "col": 16, "timestep": 3}, {"loc": 796, "row": 20, "col": 16, "timestep": 4}], "cumulative_path": [[22, 26], [22, 20], [22, 19], [22, 18], [22, 17], [21, 17], [21, 16], [21, 15], [21, 14], [20, 17], [20, 16], [20, 15], [20, 14], [21, 16], [22, 16], [21, 16], [20, 16]], "other_agents_pos": [{"id": 1, "row": 20, "col": 10}, {"id": 2, "row": 4, "col": 23}, {"id": 3, "row": 20, "col": 31}, {"id": 4, "row": 10, "col": 15}, {"id": 5, "row": 7, "col": 31}, {"id": 6, "row": 23, "col": 16}, {"id": 7, "row": 23, "col": 13}, {"id": 8, "row": 20, "col": 36}, {"id": 9, "row": 23, "col": 37}, {"id": 10, "row": 23, "col": 9}, {"id": 11, "row": 12, "col": 27}, {"id": 12, "row": 12, "col": 1}, {"id": 13, "row": 19, "col": 7}, {"id": 14, "row": 2, "col": 25}, {"id": 15, "row": 20, "col": 29}, {"id": 16, "row": 24, "col": 6}, {"id": 17, "row": 21, "col": 11}, {"id": 18, "row": 20, "col": 25}, {"id": 19, "row": 24, "col": 19}, {"id": 20, "row": 15, "col": 19}, {"id": 21, "row": 24, "col": 17}, {"id": 22, "row": 18, "col": 11}, {"id": 23, "row": 13, "col": 7}, {"id": 24, "row": 23, "col": 15}, {"id": 25, "row": 18, "col": 21}, {"id": 26, "row": 20, "col": 9}, {"id": 27, "row": 20, "col": 14}, {"id": 28, "row": 22, "col": 16}, {"id": 29, "row": 19, "col": 15}, {"id": 30, "row": 23, "col": 17}, {"id": 31, "row": 19, "col": 17}, {"id": 32, "row": 22, "col": 15}, {"id": 33, "row": 23, "col": 18}, {"id": 34, "row": 20, "col": 27}, {"id": 35, "row": 14, "col": 7}, {"id": 36, "row": 21, "col": 12}, {"id": 37, "row": 4, "col": 13}, {"id": 38, "row": 23, "col": 14}, {"id": 39, "row": 20, "col": 24}, {"id": 40, "row": 21, "col": 18}, {"id": 41, "row": 6, "col": 27}, {"id": 42, "row": 12, "col": 13}, {"id": 43, "row": 24, "col": 25}, {"id": 44, "row": 19, "col": 27}, {"id": 45, "row": 22, "col": 11}, {"id": 46, "row": 15, "col": 35}, {"id": 47, "row": 17, "col": 29}, {"id": 48, "row": 21, "col": 9}, {"id": 49, "row": 23, "col": 27}, {"id": 50, "row": 22, "col": 12}, {"id": 51, "row": 21, "col": 13}, {"id": 52, "row": 20, "col": 15}, {"id": 53, "row": 21, "col": 10}, {"id": 54, "row": 24, "col": 9}, {"id": 55, "row": 21, "col": 20}, {"id": 56, "row": 17, "col": 9}, {"id": 57, "row": 20, "col": 20}, {"id": 58, "row": 8, "col": 29}, {"id": 59, "row": 21, "col": 28}, {"id": 60, "row": 7, "col": 27}, {"id": 61, "row": 20, "col": 28}, {"id": 62, "row": 19, "col": 25}, {"id": 63, "row": 17, "col": 31}, {"id": 64, "row": 24, "col": 13}, {"id": 65, "row": 22, "col": 10}, {"id": 66, "row": 14, "col": 1}, {"id": 67, "row": 22, "col": 13}, {"id": 68, "row": 21, "col": 14}, {"id": 69, "row": 21, "col": 16}, {"id": 70, "row": 8, "col": 5}, {"id": 71, "row": 15, "col": 5}, {"id": 72, "row": 22, "col": 14}, {"id": 73, "row": 11, "col": 23}, {"id": 74, "row": 24, "col": 16}, {"id": 75, "row": 22, "col": 20}, {"id": 76, "row": 24, "col": 22}, {"id": 77, "row": 13, "col": 1}, {"id": 78, "row": 21, "col": 25}, {"id": 79, "row": 23, "col": 1}]}, {"window": 4, "timestep": 20, "agent_id": 0, "current_pos": {"row": 20, "col": 14, "loc": 794}, "target_pos": {"row": 15, "col": 9, "loc": 594}, "priority_rank": 11, "priority_percentile": 86.2, "critic_value": -32.8527, "reward": -214.0, "distance_to_goal": 14.0, "num_failed_calls": 2, "tasks_completed": 11, "total_distance_traveled": 18, "goal_reached": false, "unconstrained_path": [[20, 16], [20, 15], [20, 14], [20, 13], [20, 12], [20, 11], [20, 10], [20, 9], [19, 9], [18, 9], [17, 9], [16, 9], [15, 9]], "executed_window": [{"loc": 835, "row": 21, "col": 16, "timestep": 0}, {"loc": 796, "row": 20, "col": 16, "timestep": 1}, {"loc": 796, "row": 20, "col": 16, "timestep": 2}, {"loc": 795, "row": 20, "col": 15, "timestep": 3}, {"loc": 794, "row": 20, "col": 14, "timestep": 4}], "cumulative_path": [[22, 26], [22, 20], [22, 19], [22, 18], [22, 17], [21, 17], [21, 16], [21, 15], [21, 14], [20, 17], [20, 16], [20, 15], [20, 14], [21, 16], [22, 16], [21, 16], [20, 16], [20, 15], [20, 14]], "other_agents_pos": [{"id": 1, "row": 20, "col": 5}, {"id": 2, "row": 5, "col": 23}, {"id": 3, "row": 17, "col": 33}, {"id": 4, "row": 5, "col": 15}, {"id": 5, "row": 12, "col": 31}, {"id": 6, "row": 22, "col": 19}, {"id": 7, "row": 21, "col": 14}, {"id": 8, "row": 16, "col": 37}, {"id": 9, "row": 24, "col": 33}, {"id": 10, "row": 23, "col": 4}, {"id": 11, "row": 17, "col": 27}, {"id": 12, "row": 7, "col": 1}, {"id": 13, "row": 21, "col": 10}, {"id": 14, "row": 5, "col": 25}, {"id": 15, "row": 20, "col": 34}, {"id": 16, "row": 20, "col": 6}, {"id": 17, "row": 21, "col": 13}, {"id": 18, "row": 20, "col": 28}, {"id": 19, "row": 24, "col": 14}, {"id": 20, "row": 20, "col": 19}, {"id": 21, "row": 24, "col": 12}, {"id": 22, "row": 15, "col": 11}, {"id": 23, "row": 8, "col": 7}, {"id": 24, "row": 23, "col": 15}, {"id": 25, "row": 22, "col": 21}, {"id": 26, "row": 15, "col": 9}, {"id": 27, "row": 20, "col": 9}, {"id": 28, "row": 20, "col": 15}, {"id": 29, "row": 21, "col": 18}, {"id": 30, "row": 20, "col": 17}, {"id": 31, "row": 14, "col": 17}, {"id": 32, "row": 22, "col": 20}, {"id": 33, "row": 24, "col": 15}, {"id": 34, "row": 20, "col": 32}, {"id": 35, "row": 9, "col": 7}, {"id": 36, "row": 21, "col": 15}, {"id": 37, "row": 9, "col": 13}, {"id": 38, "row": 22, "col": 15}, {"id": 39, "row": 21, "col": 28}, {"id": 40, "row": 23, "col": 21}, {"id": 41, "row": 11, "col": 27}, {"id": 42, "row": 17, "col": 13}, {"id": 43, "row": 24, "col": 20}, {"id": 44, "row": 20, "col": 30}, {"id": 45, "row": 21, "col": 11}, {"id": 46, "row": 10, "col": 35}, {"id": 47, "row": 18, "col": 29}, {"id": 48, "row": 21, "col": 12}, {"id": 49, "row": 24, "col": 23}, {"id": 50, "row": 23, "col": 14}, {"id": 51, "row": 19, "col": 15}, {"id": 52, "row": 20, "col": 18}, {"id": 53, "row": 22, "col": 11}, {"id": 54, "row": 24, "col": 4}, {"id": 55, "row": 19, "col": 23}, {"id": 56, "row": 12, "col": 9}, {"id": 57, "row": 20, "col": 25}, {"id": 58, "row": 7, "col": 29}, {"id": 59, "row": 21, "col": 23}, {"id": 60, "row": 12, "col": 27}, {"id": 61, "row": 20, "col": 33}, {"id": 62, "row": 14, "col": 25}, {"id": 63, "row": 20, "col": 31}, {"id": 64, "row": 24, "col": 8}, {"id": 65, "row": 18, "col": 9}, {"id": 66, "row": 9, "col": 1}, {"id": 67, "row": 22, "col": 18}, {"id": 68, "row": 21, "col": 19}, {"id": 69, "row": 20, "col": 20}, {"id": 70, "row": 13, "col": 5}, {"id": 71, "row": 10, "col": 5}, {"id": 72, "row": 18, "col": 15}, {"id": 73, "row": 6, "col": 23}, {"id": 74, "row": 24, "col": 11}, {"id": 75, "row": 23, "col": 19}, {"id": 76, "row": 24, "col": 17}, {"id": 77, "row": 18, "col": 1}, {"id": 78, "row": 22, "col": 25}, {"id": 79, "row": 19, "col": 1}]}, {"window": 5, "timestep": 25, "agent_id": 0, "current_pos": {"row": 21, "col": 10, "loc": 829}, "target_pos": {"row": 15, "col": 9, "loc": 594}, "priority_rank": 29, "priority_percentile": 63.7, "critic_value": -32.8527, "reward": -614.0, "distance_to_goal": 14.0, "num_failed_calls": 6, "tasks_completed": 14, "total_distance_traveled": 22, "goal_reached": true, "unconstrained_path": [[21, 16], [21, 15], [21, 14], [21, 13], [21, 12], [21, 11], [21, 10], [21, 9], [20, 9], [19, 9], [18, 9], [17, 9], [16, 9], [15, 9]], "executed_window": [{"loc": 793, "row": 20, "col": 13, "timestep": 0}, {"loc": 832, "row": 21, "col": 13, "timestep": 1}, {"loc": 831, "row": 21, "col": 12, "timestep": 2}, {"loc": 830, "row": 21, "col": 11, "timestep": 3}, {"loc": 829, "row": 21, "col": 10, "timestep": 4}], "cumulative_path": [[22, 26], [22, 20], [22, 19], [22, 18], [22, 17], [21, 17], [21, 16], [21, 15], [21, 14], [20, 17], [20, 16], [20, 15], [20, 14], [21, 16], [22, 16], [21, 16], [20, 16], [20, 15], [20, 14], [21, 13], [21, 12], [21, 11], [21, 10]], "other_agents_pos": [{"id": 1, "row": 20, "col": 3}, {"id": 2, "row": 10, "col": 23}, {"id": 3, "row": 12, "col": 33}, {"id": 4, "row": 2, "col": 15}, {"id": 5, "row": 17, "col": 31}, {"id": 6, "row": 20, "col": 22}, {"id": 7, "row": 21, "col": 14}, {"id": 8, "row": 11, "col": 37}, {"id": 9, "row": 24, "col": 28}, {"id": 10, "row": 19, "col": 3}, {"id": 11, "row": 20, "col": 28}, {"id": 12, "row": 2, "col": 1}, {"id": 13, "row": 20, "col": 14}, {"id": 14, "row": 1, "col": 25}, {"id": 15, "row": 16, "col": 35}, {"id": 16, "row": 16, "col": 5}, {"id": 17, "row": 16, "col": 13}, {"id": 18, "row": 20, "col": 29}, {"id": 19, "row": 24, "col": 11}, {"id": 20, "row": 21, "col": 15}, {"id": 21, "row": 24, "col": 7}, {"id": 22, "row": 20, "col": 11}, {"id": 23, "row": 9, "col": 7}, {"id": 24, "row": 23, "col": 10}, {"id": 25, "row": 24, "col": 18}, {"id": 26, "row": 10, "col": 9}, {"id": 27, "row": 20, "col": 8}, {"id": 28, "row": 15, "col": 15}, {"id": 29, "row": 20, "col": 21}, {"id": 30, "row": 15, "col": 17}, {"id": 31, "row": 9, "col": 17}, {"id": 32, "row": 21, "col": 24}, {"id": 33, "row": 23, "col": 11}, {"id": 34, "row": 20, "col": 33}, {"id": 35, "row": 10, "col": 7}, {"id": 36, "row": 20, "col": 19}, {"id": 37, "row": 5, "col": 13}, {"id": 38, "row": 17, "col": 15}, {"id": 39, "row": 21, "col": 31}, {"id": 40, "row": 24, "col": 25}, {"id": 41, "row": 16, "col": 27}, {"id": 42, "row": 12, "col": 13}, {"id": 43, "row": 25, "col": 16}, {"id": 44, "row": 20, "col": 35}, {"id": 45, "row": 19, "col": 13}, {"id": 46, "row": 5, "col": 35}, {"id": 47, "row": 23, "col": 29}, {"id": 48, "row": 19, "col": 15}, {"id": 49, "row": 24, "col": 20}, {"id": 50, "row": 26, "col": 16}, {"id": 51, "row": 14, "col": 15}, {"id": 52, "row": 20, "col": 18}, {"id": 53, "row": 22, "col": 15}, {"id": 54, "row": 22, "col": 1}, {"id": 55, "row": 21, "col": 22}, {"id": 56, "row": 7, "col": 9}, {"id": 57, "row": 20, "col": 30}, {"id": 58, "row": 12, "col": 29}, {"id": 59, "row": 21, "col": 18}, {"id": 60, "row": 17, "col": 27}, {"id": 61, "row": 15, "col": 33}, {"id": 62, "row": 9, "col": 25}, {"id": 63, "row": 21, "col": 32}, {"id": 64, "row": 20, "col": 7}, {"id": 65, "row": 13, "col": 9}, {"id": 66, "row": 4, "col": 1}, {"id": 67, "row": 22, "col": 23}, {"id": 68, "row": 20, "col": 23}, {"id": 69, "row": 20, "col": 25}, {"id": 70, "row": 8, "col": 5}, {"id": 71, "row": 5, "col": 5}, {"id": 72, "row": 13, "col": 15}, {"id": 73, "row": 11, "col": 23}, {"id": 74, "row": 24, "col": 6}, {"id": 75, "row": 19, "col": 19}, {"id": 76, "row": 23, "col": 13}, {"id": 77, "row": 13, "col": 1}, {"id": 78, "row": 17, "col": 25}, {"id": 79, "row": 14, "col": 1}]}, {"window": 6, "timestep": 30, "agent_id": 0, "current_pos": {"row": 20, "col": 8, "loc": 788}, "target_pos": {"row": 15, "col": 9, "loc": 594}, "priority_rank": 62, "priority_percentile": 22.5, "critic_value": -32.8527, "reward": -615.0, "distance_to_goal": 15.0, "num_failed_calls": 6, "tasks_completed": 14, "total_distance_traveled": 24, "goal_reached": false, "unconstrained_path": [[20, 13], [20, 12], [20, 11], [20, 10], [20, 9], [19, 9], [18, 9], [17, 9], [16, 9], [15, 9]], "executed_window": [{"loc": 828, "row": 21, "col": 9, "timestep": 0}, {"loc": 827, "row": 21, "col": 8, "timestep": 1}, {"loc": 788, "row": 20, "col": 8, "timestep": 2}, {"loc": 788, "row": 20, "col": 8, "timestep": 3}, {"loc": 788, "row": 20, "col": 8, "timestep": 4}], "cumulative_path": [[22, 26], [22, 20], [22, 19], [22, 18], [22, 17], [21, 17], [21, 16], [21, 15], [21, 14], [20, 17], [20, 16], [20, 15], [20, 14], [21, 16], [22, 16], [21, 16], [20, 16], [20, 15], [20, 14], [21, 13], [21, 12], [21, 11], [21, 10], [21, 8], [20, 8]], "other_agents_pos": [{"id": 1, "row": 19, "col": 3}, {"id": 2, "row": 15, "col": 23}, {"id": 3, "row": 7, "col": 33}, {"id": 4, "row": 4, "col": 15}, {"id": 5, "row": 12, "col": 31}, {"id": 6, "row": 20, "col": 27}, {"id": 7, "row": 20, "col": 13}, {"id": 8, "row": 12, "col": 37}, {"id": 9, "row": 24, "col": 23}, {"id": 10, "row": 18, "col": 3}, {"id": 11, "row": 22, "col": 26}, {"id": 12, "row": 7, "col": 1}, {"id": 13, "row": 20, "col": 19}, {"id": 14, "row": 4, "col": 25}, {"id": 15, "row": 11, "col": 35}, {"id": 16, "row": 21, "col": 5}, {"id": 17, "row": 20, "col": 14}, {"id": 18, "row": 15, "col": 29}, {"id": 19, "row": 20, "col": 12}, {"id": 20, "row": 21, "col": 10}, {"id": 21, "row": 24, "col": 2}, {"id": 22, "row": 20, "col": 16}, {"id": 23, "row": 14, "col": 7}, {"id": 24, "row": 20, "col": 8}, {"id": 25, "row": 24, "col": 13}, {"id": 26, "row": 5, "col": 9}, {"id": 27, "row": 20, "col": 6}, {"id": 28, "row": 12, "col": 15}, {"id": 29, "row": 20, "col": 26}, {"id": 30, "row": 10, "col": 17}, {"id": 31, "row": 4, "col": 17}, {"id": 32, "row": 21, "col": 23}, {"id": 33, "row": 18, "col": 11}, {"id": 34, "row": 24, "col": 32}, {"id": 35, "row": 15, "col": 7}, {"id": 36, "row": 20, "col": 24}, {"id": 37, "row": 10, "col": 13}, {"id": 38, "row": 21, "col": 14}, {"id": 39, "row": 16, "col": 31}, {"id": 40, "row": 29, "col": 25}, {"id": 41, "row": 21, "col": 27}, {"id": 42, "row": 17, "col": 13}, {"id": 43, "row": 23, "col": 19}, {"id": 44, "row": 15, "col": 35}, {"id": 45, "row": 20, "col": 11}, {"id": 46, "row": 2, "col": 35}, {"id": 47, "row": 24, "col": 25}, {"id": 48, "row": 21, "col": 15}, {"id": 49, "row": 24, "col": 15}, {"id": 50, "row": 25, "col": 16}, {"id": 51, "row": 10, "col": 15}, {"id": 52, "row": 20, "col": 23}, {"id": 53, "row": 21, "col": 16}, {"id": 54, "row": 19, "col": 1}, {"id": 55, "row": 21, "col": 22}, {"id": 56, "row": 6, "col": 9}, {"id": 57, "row": 20, "col": 31}, {"id": 58, "row": 7, "col": 29}, {"id": 59, "row": 23, "col": 15}, {"id": 60, "row": 22, "col": 27}, {"id": 61, "row": 10, "col": 33}, {"id": 62, "row": 5, "col": 25}, {"id": 63, "row": 17, "col": 31}, {"id": 64, "row": 21, "col": 6}, {"id": 65, "row": 12, "col": 9}, {"id": 66, "row": 6, "col": 1}, {"id": 67, "row": 22, "col": 28}, {"id": 68, "row": 21, "col": 26}, {"id": 69, "row": 20, "col": 30}, {"id": 70, "row": 13, "col": 5}, {"id": 71, "row": 0, "col": 5}, {"id": 72, "row": 15, "col": 15}, {"id": 73, "row": 16, "col": 23}, {"id": 74, "row": 22, "col": 3}, {"id": 75, "row": 22, "col": 19}, {"id": 76, "row": 22, "col": 14}, {"id": 77, "row": 18, "col": 1}, {"id": 78, "row": 20, "col": 25}, {"id": 79, "row": 9, "col": 1}]}, {"window": 7, "timestep": 35, "agent_id": 0, "current_pos": {"row": 17, "col": 9, "loc": 672}, "target_pos": {"row": 15, "col": 9, "loc": 594}, "priority_rank": 10, "priority_percentile": 87.5, "critic_value": -32.8526, "reward": -615.0, "distance_to_goal": 15.0, "num_failed_calls": 6, "tasks_completed": 14, "total_distance_traveled": 28, "goal_reached": false, "unconstrained_path": [[21, 9], [20, 9], [19, 9], [18, 9], [17, 9], [16, 9], [15, 9]], "executed_window": [{"loc": 788, "row": 20, "col": 8, "timestep": 0}, {"loc": 789, "row": 20, "col": 9, "timestep": 1}, {"loc": 750, "row": 19, "col": 9, "timestep": 2}, {"loc": 711, "row": 18, "col": 9, "timestep": 3}, {"loc": 672, "row": 17, "col": 9, "timestep": 4}], "cumulative_path": [[22, 26], [22, 20], [22, 19], [22, 18], [22, 17], [21, 17], [21, 16], [21, 15], [21, 14], [20, 17], [20, 16], [20, 15], [20, 14], [21, 16], [22, 16], [21, 16], [20, 16], [20, 15], [20, 14], [21, 13], [21, 12], [21, 11], [21, 10], [21, 8], [20, 8], [20, 9], [19, 9], [18, 9], [17, 9]], "other_agents_pos": [{"id": 1, "row": 21, "col": 6}, {"id": 2, "row": 18, "col": 23}, {"id": 3, "row": 2, "col": 33}, {"id": 4, "row": 6, "col": 15}, {"id": 5, "row": 7, "col": 31}, {"id": 6, "row": 19, "col": 27}, {"id": 7, "row": 19, "col": 13}, {"id": 8, "row": 17, "col": 37}, {"id": 9, "row": 24, "col": 20}, {"id": 10, "row": 13, "col": 3}, {"id": 11, "row": 18, "col": 27}, {"id": 12, "row": 12, "col": 1}, {"id": 13, "row": 20, "col": 24}, {"id": 14, "row": 1, "col": 25}, {"id": 15, "row": 13, "col": 35}, {"id": 16, "row": 20, "col": 4}, {"id": 17, "row": 16, "col": 13}, {"id": 18, "row": 20, "col": 29}, {"id": 19, "row": 16, "col": 11}, {"id": 20, "row": 20, "col": 10}, {"id": 21, "row": 21, "col": 1}, {"id": 22, "row": 20, "col": 21}, {"id": 23, "row": 9, "col": 7}, {"id": 24, "row": 16, "col": 9}, {"id": 25, "row": 24, "col": 8}, {"id": 26, "row": 0, "col": 9}, {"id": 27, "row": 17, "col": 7}, {"id": 28, "row": 8, "col": 15}, {"id": 29, "row": 21, "col": 29}, {"id": 30, "row": 9, "col": 17}, {"id": 31, "row": 1, "col": 17}, {"id": 32, "row": 17, "col": 23}, {"id": 33, "row": 13, "col": 11}, {"id": 34, "row": 24, "col": 27}, {"id": 35, "row": 20, "col": 7}, {"id": 36, "row": 16, "col": 25}, {"id": 37, "row": 5, "col": 13}, {"id": 38, "row": 20, "col": 14}, {"id": 39, "row": 11, "col": 31}, {"id": 40, "row": 24, "col": 25}, {"id": 41, "row": 23, "col": 24}, {"id": 42, "row": 12, "col": 13}, {"id": 43, "row": 24, "col": 23}, {"id": 44, "row": 14, "col": 35}, {"id": 45, "row": 17, "col": 11}, {"id": 46, "row": 7, "col": 35}, {"id": 47, "row": 24, "col": 22}, {"id": 48, "row": 21, "col": 15}, {"id": 49, "row": 24, "col": 10}, {"id": 50, "row": 21, "col": 17}, {"id": 51, "row": 7, "col": 15}, {"id": 52, "row": 20, "col": 27}, {"id": 53, "row": 21, "col": 13}, {"id": 54, "row": 23, "col": 2}, {"id": 55, "row": 19, "col": 23}, {"id": 56, "row": 11, "col": 9}, {"id": 57, "row": 23, "col": 29}, {"id": 58, "row": 12, "col": 29}, {"id": 59, "row": 23, "col": 10}, {"id": 60, "row": 24, "col": 30}, {"id": 61, "row": 13, "col": 33}, {"id": 62, "row": 2, "col": 25}, {"id": 63, "row": 12, "col": 31}, {"id": 64, "row": 20, "col": 6}, {"id": 65, "row": 17, "col": 9}, {"id": 66, "row": 11, "col": 1}, {"id": 67, "row": 21, "col": 32}, {"id": 68, "row": 20, "col": 30}, {"id": 69, "row": 21, "col": 31}, {"id": 70, "row": 18, "col": 5}, {"id": 71, "row": 5, "col": 5}, {"id": 72, "row": 20, "col": 15}, {"id": 73, "row": 11, "col": 23}, {"id": 74, "row": 17, "col": 3}, {"id": 75, "row": 22, "col": 14}, {"id": 76, "row": 18, "col": 13}, {"id": 77, "row": 21, "col": 3}, {"id": 78, "row": 15, "col": 25}, {"id": 79, "row": 14, "col": 1}]}, {"window": 8, "timestep": 40, "agent_id": 0, "current_pos": {"row": 17, "col": 9, "loc": 672}, "target_pos": {"row": 15, "col": 9, "loc": 594}, "priority_rank": 13, "priority_percentile": 83.8, "critic_value": -32.852, "reward": -215.0, "distance_to_goal": 15.0, "num_failed_calls": 2, "tasks_completed": 14, "total_distance_traveled": 32, "goal_reached": false, "unconstrained_path": [[20, 8], [20, 9], [19, 9], [18, 9], [17, 9], [16, 9], [15, 9]], "executed_window": [{"loc": 672, "row": 17, "col": 9, "timestep": 0}, {"loc": 633, "row": 16, "col": 9, "timestep": 1}, {"loc": 594, "row": 15, "col": 9, "timestep": 2}, {"loc": 633, "row": 16, "col": 9, "timestep": 3}, {"loc": 672, "row": 17, "col": 9, "timestep": 4}], "cumulative_path": [[22, 26], [22, 20], [22, 19], [22, 18], [22, 17], [21, 17], [21, 16], [21, 15], [21, 14], [20, 17], [20, 16], [20, 15], [20, 14], [21, 16], [22, 16], [21, 16], [20, 16], [20, 15], [20, 14], [21, 13], [21, 12], [21, 11], [21, 10], [21, 8], [20, 8], [20, 9], [19, 9], [18, 9], [17, 9], [16, 9], [15, 9], [16, 9], [17, 9]], "other_agents_pos": [{"id": 1, "row": 23, "col": 9}, {"id": 2, "row": 21, "col": 21}, {"id": 3, "row": 3, "col": 33}, {"id": 4, "row": 7, "col": 15}, {"id": 5, "row": 2, "col": 31}, {"id": 6, "row": 16, "col": 27}, {"id": 7, "row": 14, "col": 13}, {"id": 8, "row": 22, "col": 37}, {"id": 9, "row": 28, "col": 19}, {"id": 10, "row": 8, "col": 3}, {"id": 11, "row": 13, "col": 27}, {"id": 12, "row": 17, "col": 1}, {"id": 13, "row": 18, "col": 27}, {"id": 14, "row": 6, "col": 25}, {"id": 15, "row": 8, "col": 35}, {"id": 16, "row": 18, "col": 5}, {"id": 17, "row": 11, "col": 13}, {"id": 18, "row": 15, "col": 29}, {"id": 19, "row": 17, "col": 11}, {"id": 20, "row": 20, "col": 10}, {"id": 21, "row": 21, "col": 0}, {"id": 22, "row": 15, "col": 21}, {"id": 23, "row": 14, "col": 7}, {"id": 24, "row": 11, "col": 9}, {"id": 25, "row": 24, "col": 3}, {"id": 26, "row": 5, "col": 9}, {"id": 27, "row": 20, "col": 8}, {"id": 28, "row": 11, "col": 15}, {"id": 29, "row": 16, "col": 29}, {"id": 30, "row": 14, "col": 17}, {"id": 31, "row": 6, "col": 17}, {"id": 32, "row": 20, "col": 24}, {"id": 33, "row": 16, "col": 11}, {"id": 34, "row": 24, "col": 22}, {"id": 35, "row": 22, "col": 10}, {"id": 36, "row": 20, "col": 25}, {"id": 37, "row": 4, "col": 13}, {"id": 38, "row": 20, "col": 14}, {"id": 39, "row": 16, "col": 31}, {"id": 40, "row": 20, "col": 26}, {"id": 41, "row": 23, "col": 19}, {"id": 42, "row": 7, "col": 13}, {"id": 43, "row": 24, "col": 26}, {"id": 44, "row": 18, "col": 35}, {"id": 45, "row": 20, "col": 11}, {"id": 46, "row": 2, "col": 35}, {"id": 47, "row": 24, "col": 17}, {"id": 48, "row": 20, "col": 13}, {"id": 49, "row": 27, "col": 10}, {"id": 50, "row": 18, "col": 19}, {"id": 51, "row": 8, "col": 15}, {"id": 52, "row": 20, "col": 32}, {"id": 53, "row": 20, "col": 15}, {"id": 54, "row": 23, "col": 7}, {"id": 55, "row": 21, "col": 23}, {"id": 56, "row": 16, "col": 9}, {"id": 57, "row": 23, "col": 24}, {"id": 58, "row": 7, "col": 29}, {"id": 59, "row": 22, "col": 6}, {"id": 60, "row": 28, "col": 31}, {"id": 61, "row": 18, "col": 33}, {"id": 62, "row": 7, "col": 25}, {"id": 63, "row": 9, "col": 31}, {"id": 64, "row": 20, "col": 6}, {"id": 65, "row": 22, "col": 9}, {"id": 66, "row": 16, "col": 1}, {"id": 67, "row": 19, "col": 35}, {"id": 68, "row": 21, "col": 34}, {"id": 69, "row": 17, "col": 31}, {"id": 70, "row": 23, "col": 5}, {"id": 71, "row": 2, "col": 5}, {"id": 72, "row": 24, "col": 16}, {"id": 73, "row": 16, "col": 23}, {"id": 74, "row": 12, "col": 3}, {"id": 75, "row": 24, "col": 11}, {"id": 76, "row": 13, "col": 13}, {"id": 77, "row": 21, "col": 8}, {"id": 78, "row": 19, "col": 25}, {"id": 79, "row": 19, "col": 1}]}, {"window": 9, "timestep": 45, "agent_id": 0, "current_pos": {"row": 22, "col": 9, "loc": 867}, "target_pos": {"row": 26, "col": 34, "loc": 1048}, "priority_rank": 75, "priority_percentile": 6.2, "critic_value": -32.8523, "reward": -616.0, "distance_to_goal": 16.0, "num_failed_calls": 6, "tasks_completed": 14, "total_distance_traveled": 36, "goal_reached": false, "unconstrained_path": [[17, 9], [16, 9], [15, 9], [16, 9], [17, 9], [18, 9], [19, 9], [20, 9], [21, 9], [22, 9], [23, 9], [24, 9], [24, 10], [24, 11], [24, 12], [24, 13], [24, 14], [24, 15], [24, 16], [24, 17], [24, 18], [24, 19], [24, 20], [24, 21], [24, 22], [24, 23], [24, 24], [24, 25], [24, 26], [24, 27], [24, 28], [24, 29], [24, 30], [24, 31], [24, 32], [24, 33], [24, 34], [25, 34], [26, 34]], "executed_window": [{"loc": 711, "row": 18, "col": 9, "timestep": 0}, {"loc": 750, "row": 19, "col": 9, "timestep": 1}, {"loc": 789, "row": 20, "col": 9, "timestep": 2}, {"loc": 828, "row": 21, "col": 9, "timestep": 3}, {"loc": 867, "row": 22, "col": 9, "timestep": 4}], "cumulative_path": [[22, 26], [22, 20], [22, 19], [22, 18], [22, 17], [21, 17], [21, 16], [21, 15], [21, 14], [20, 17], [20, 16], [20, 15], [20, 14], [21, 16], [22, 16], [21, 16], [20, 16], [20, 15], [20, 14], [21, 13], [21, 12], [21, 11], [21, 10], [21, 8], [20, 8], [20, 9], [19, 9], [18, 9], [17, 9], [16, 9], [15, 9], [16, 9], [17, 9], [19, 9], [20, 9], [21, 9], [22, 9]], "other_agents_pos": [{"id": 1, "row": 24, "col": 13}, {"id": 2, "row": 23, "col": 18}, {"id": 3, "row": 8, "col": 33}, {"id": 4, "row": 12, "col": 15}, {"id": 5, "row": 7, "col": 31}, {"id": 6, "row": 21, "col": 27}, {"id": 7, "row": 19, "col": 13}, {"id": 8, "row": 23, "col": 34}, {"id": 9, "row": 25, "col": 19}, {"id": 10, "row": 5, "col": 3}, {"id": 11, "row": 12, "col": 27}, {"id": 12, "row": 21, "col": 2}, {"id": 13, "row": 23, "col": 27}, {"id": 14, "row": 11, "col": 25}, {"id": 15, "row": 13, "col": 35}, {"id": 16, "row": 13, "col": 5}, {"id": 17, "row": 6, "col": 13}, {"id": 18, "row": 20, "col": 29}, {"id": 19, "row": 22, "col": 11}, {"id": 20, "row": 21, "col": 8}, {"id": 21, "row": 20, "col": 1}, {"id": 22, "row": 10, "col": 21}, {"id": 23, "row": 19, "col": 7}, {"id": 24, "row": 16, "col": 9}, {"id": 25, "row": 24, "col": 2}, {"id": 26, "row": 10, "col": 9}, {"id": 27, "row": 20, "col": 6}, {"id": 28, "row": 16, "col": 15}, {"id": 29, "row": 20, "col": 28}, {"id": 30, "row": 19, "col": 17}, {"id": 31, "row": 11, "col": 17}, {"id": 32, "row": 17, "col": 23}, {"id": 33, "row": 21, "col": 11}, {"id": 34, "row": 24, "col": 17}, {"id": 35, "row": 24, "col": 9}, {"id": 36, "row": 22, "col": 26}, {"id": 37, "row": 3, "col": 13}, {"id": 38, "row": 21, "col": 15}, {"id": 39, "row": 20, "col": 30}, {"id": 40, "row": 21, "col": 30}, {"id": 41, "row": 23, "col": 14}, {"id": 42, "row": 7, "col": 13}, {"id": 43, "row": 24, "col": 31}, {"id": 44, "row": 22, "col": 35}, {"id": 45, "row": 23, "col": 13}, {"id": 46, "row": 7, "col": 35}, {"id": 47, "row": 24, "col": 12}, {"id": 48, "row": 20, "col": 13}, {"id": 49, "row": 23, "col": 10}, {"id": 50, "row": 13, "col": 19}, {"id": 51, "row": 13, "col": 15}, {"id": 52, "row": 20, "col": 34}, {"id": 53, "row": 20, "col": 14}, {"id": 54, "row": 23, "col": 12}, {"id": 55, "row": 16, "col": 23}, {"id": 56, "row": 17, "col": 9}, {"id": 57, "row": 23, "col": 19}, {"id": 58, "row": 12, "col": 29}, {"id": 59, "row": 22, "col": 1}, {"id": 60, "row": 23, "col": 31}, {"id": 61, "row": 23, "col": 33}, {"id": 62, "row": 12, "col": 25}, {"id": 63, "row": 14, "col": 31}, {"id": 64, "row": 20, "col": 8}, {"id": 65, "row": 22, "col": 13}, {"id": 66, "row": 20, "col": 2}, {"id": 67, "row": 24, "col": 35}, {"id": 68, "row": 19, "col": 37}, {"id": 69, "row": 21, "col": 31}, {"id": 70, "row": 25, "col": 4}, {"id": 71, "row": 2, "col": 5}, {"id": 72, "row": 22, "col": 19}, {"id": 73, "row": 11, "col": 23}, {"id": 74, "row": 7, "col": 3}, {"id": 75, "row": 24, "col": 6}, {"id": 76, "row": 8, "col": 13}, {"id": 77, "row": 23, "col": 11}, {"id": 78, "row": 20, "col": 26}, {"id": 79, "row": 21, "col": 1}]}, {"window": 10, "timestep": 50, "agent_id": 0, "current_pos": {"row": 23, "col": 11, "loc": 908}, "target_pos": {"row": 26, "col": 34, "loc": 1048}, "priority_rank": 3, "priority_percentile": 96.2, "critic_value": -32.8525, "reward": -415.0, "distance_to_goal": 15.0, "num_failed_calls": 4, "tasks_completed": 14, "total_distance_traveled": 39, "goal_reached": false, "unconstrained_path": [[18, 9], [19, 9], [20, 9], [21, 9], [22, 9], [23, 9], [24, 9], [24, 10], [24, 11], [24, 12], [24, 13], [24, 14], [24, 15], [24, 16], [24, 17], [24, 18], [24, 19], [24, 20], [24, 21], [24, 22], [24, 23], [24, 24], [24, 25], [24, 26], [24, 27], [24, 28], [24, 29], [24, 30], [24, 31], [24, 32], [24, 33], [24, 34], [25, 34], [26, 34]], "executed_window": [{"loc": 828, "row": 21, "col": 9, "timestep": 0}, {"loc": 867, "row": 22, "col": 9, "timestep": 1}, {"loc": 906, "row": 23, "col": 9, "timestep": 2}, {"loc": 907, "row": 23, "col": 10, "timestep": 3}, {"loc": 908, "row": 23, "col": 11, "timestep": 4}], "cumulative_path": [[22, 26], [22, 20], [22, 19], [22, 18], [22, 17], [21, 17], [21, 16], [21, 15], [21, 14], [20, 17], [20, 16], [20, 15], [20, 14], [21, 16], [22, 16], [21, 16], [20, 16], [20, 15], [20, 14], [21, 13], [21, 12], [21, 11], [21, 10], [21, 8], [20, 8], [20, 9], [19, 9], [18, 9], [17, 9], [16, 9], [15, 9], [16, 9], [17, 9], [19, 9], [20, 9], [21, 9], [22, 9], [23, 9], [23, 10], [23, 11]], "other_agents_pos": [{"id": 1, "row": 25, "col": 13}, {"id": 2, "row": 23, "col": 13}, {"id": 3, "row": 4, "col": 33}, {"id": 4, "row": 17, "col": 15}, {"id": 5, "row": 12, "col": 31}, {"id": 6, "row": 24, "col": 29}, {"id": 7, "row": 14, "col": 13}, {"id": 8, "row": 23, "col": 29}, {"id": 9, "row": 22, "col": 19}, {"id": 10, "row": 9, "col": 3}, {"id": 11, "row": 17, "col": 27}, {"id": 12, "row": 23, "col": 5}, {"id": 13, "row": 23, "col": 22}, {"id": 14, "row": 6, "col": 25}, {"id": 15, "row": 8, "col": 35}, {"id": 16, "row": 8, "col": 5}, {"id": 17, "row": 11, "col": 13}, {"id": 18, "row": 15, "col": 29}, {"id": 19, "row": 24, "col": 8}, {"id": 20, "row": 18, "col": 9}, {"id": 21, "row": 15, "col": 1}, {"id": 22, "row": 7, "col": 21}, {"id": 23, "row": 14, "col": 7}, {"id": 24, "row": 11, "col": 9}, {"id": 25, "row": 24, "col": 7}, {"id": 26, "row": 14, "col": 9}, {"id": 27, "row": 16, "col": 7}, {"id": 28, "row": 19, "col": 15}, {"id": 29, "row": 18, "col": 29}, {"id": 30, "row": 20, "col": 15}, {"id": 31, "row": 16, "col": 17}, {"id": 32, "row": 21, "col": 24}, {"id": 33, "row": 23, "col": 14}, {"id": 34, "row": 24, "col": 12}, {"id": 35, "row": 24, "col": 10}, {"id": 36, "row": 20, "col": 26}, {"id": 37, "row": 3, "col": 13}, {"id": 38, "row": 21, "col": 14}, {"id": 39, "row": 20, "col": 25}, {"id": 40, "row": 21, "col": 30}, {"id": 41, "row": 24, "col": 11}, {"id": 42, "row": 4, "col": 13}, {"id": 43, "row": 24, "col": 34}, {"id": 44, "row": 22, "col": 30}, {"id": 45, "row": 22, "col": 16}, {"id": 46, "row": 2, "col": 35}, {"id": 47, "row": 23, "col": 8}, {"id": 48, "row": 20, "col": 14}, {"id": 49, "row": 23, "col": 11}, {"id": 50, "row": 10, "col": 19}, {"id": 51, "row": 18, "col": 15}, {"id": 52, "row": 16, "col": 35}, {"id": 53, "row": 22, "col": 15}, {"id": 54, "row": 24, "col": 13}, {"id": 55, "row": 21, "col": 23}, {"id": 56, "row": 19, "col": 9}, {"id": 57, "row": 24, "col": 15}, {"id": 58, "row": 7, "col": 29}, {"id": 59, "row": 17, "col": 1}, {"id": 60, "row": 20, "col": 33}, {"id": 61, "row": 23, "col": 28}, {"id": 62, "row": 17, "col": 25}, {"id": 63, "row": 19, "col": 31}, {"id": 64, "row": 20, "col": 9}, {"id": 65, "row": 23, "col": 15}, {"id": 66, "row": 20, "col": 6}, {"id": 67, "row": 23, "col": 31}, {"id": 68, "row": 22, "col": 37}, {"id": 69, "row": 20, "col": 30}, {"id": 70, "row": 23, "col": 7}, {"id": 71, "row": 2, "col": 5}, {"id": 72, "row": 24, "col": 22}, {"id": 73, "row": 16, "col": 23}, {"id": 74, "row": 10, "col": 3}, {"id": 75, "row": 24, "col": 3}, {"id": 76, "row": 5, "col": 13}, {"id": 77, "row": 22, "col": 13}, {"id": 78, "row": 16, "col": 25}, {"id": 79, "row": 16, "col": 1}]}, {"window": 11, "timestep": 55, "agent_id": 0, "current_pos": {"row": 22, "col": 15, "loc": 873}, "target_pos": {"row": 26, "col": 34, "loc": 1048}, "priority_rank": 20, "priority_percentile": 75.0, "critic_value": -32.8531, "reward": -415.0, "distance_to_goal": 15.0, "num_failed_calls": 4, "tasks_completed": 14, "total_distance_traveled": 43, "goal_reached": false, "unconstrained_path": [[21, 9], [22, 9], [23, 9], [24, 9], [24, 10], [24, 11], [24, 12], [24, 13], [24, 14], [24, 15], [24, 16], [24, 17], [24, 18], [24, 19], [24, 20], [24, 21], [24, 22], [24, 23], [24, 24], [24, 25], [24, 26], [24, 27], [24, 28], [24, 29], [24, 30], [24, 31], [24, 32], [24, 33], [24, 34], [25, 34], [26, 34]], "executed_window": [{"loc": 909, "row": 23, "col": 12, "timestep": 0}, {"loc": 870, "row": 22, "col": 12, "timestep": 1}, {"loc": 871, "row": 22, "col": 13, "timestep": 2}, {"loc": 872, "row": 22, "col": 14, "timestep": 3}, {"loc": 873, "row": 22, "col": 15, "timestep": 4}], "cumulative_path": [[22, 26], [22, 20], [22, 19], [22, 18], [22, 17], [21, 17], [21, 16], [21, 15], [21, 14], [20, 17], [20, 16], [20, 15], [20, 14], [21, 16], [22, 16], [21, 16], [20, 16], [20, 15], [20, 14], [21, 13], [21, 12], [21, 11], [21, 10], [21, 8], [20, 8], [20, 9], [19, 9], [18, 9], [17, 9], [16, 9], [15, 9], [16, 9], [17, 9], [19, 9], [20, 9], [21, 9], [22, 9], [23, 9], [23, 10], [23, 11], [22, 12], [22, 13], [22, 14], [22, 15]], "other_agents_pos": [{"id": 1, "row": 27, "col": 13}, {"id": 2, "row": 24, "col": 9}, {"id": 3, "row": 9, "col": 33}, {"id": 4, "row": 12, "col": 15}, {"id": 5, "row": 7, "col": 31}, {"id": 6, "row": 23, "col": 31}, {"id": 7, "row": 19, "col": 13}, {"id": 8, "row": 23, "col": 24}, {"id": 9, "row": 20, "col": 22}, {"id": 10, "row": 14, "col": 3}, {"id": 11, "row": 22, "col": 27}, {"id": 12, "row": 23, "col": 10}, {"id": 13, "row": 22, "col": 18}, {"id": 14, "row": 3, "col": 25}, {"id": 15, "row": 9, "col": 35}, {"id": 16, "row": 3, "col": 5}, {"id": 17, "row": 16, "col": 13}, {"id": 18, "row": 10, "col": 29}, {"id": 19, "row": 24, "col": 7}, {"id": 20, "row": 13, "col": 9}, {"id": 21, "row": 16, "col": 1}, {"id": 22, "row": 12, "col": 21}, {"id": 23, "row": 12, "col": 7}, {"id": 24, "row": 6, "col": 9}, {"id": 25, "row": 22, "col": 10}, {"id": 26, "row": 10, "col": 9}, {"id": 27, "row": 13, "col": 7}, {"id": 28, "row": 23, "col": 16}, {"id": 29, "row": 13, "col": 29}, {"id": 30, "row": 22, "col": 12}, {"id": 31, "row": 21, "col": 17}, {"id": 32, "row": 21, "col": 22}, {"id": 33, "row": 25, "col": 13}, {"id": 34, "row": 24, "col": 11}, {"id": 35, "row": 20, "col": 11}, {"id": 36, "row": 19, "col": 25}, {"id": 37, "row": 6, "col": 13}, {"id": 38, "row": 21, "col": 15}, {"id": 39, "row": 20, "col": 20}, {"id": 40, "row": 17, "col": 31}, {"id": 41, "row": 23, "col": 7}, {"id": 42, "row": 7, "col": 13}, {"id": 43, "row": 24, "col": 29}, {"id": 44, "row": 22, "col": 25}, {"id": 45, "row": 27, "col": 16}, {"id": 46, "row": 7, "col": 35}, {"id": 47, "row": 24, "col": 4}, {"id": 48, "row": 19, "col": 15}, {"id": 49, "row": 24, "col": 15}, {"id": 50, "row": 15, "col": 19}, {"id": 51, "row": 13, "col": 15}, {"id": 52, "row": 11, "col": 35}, {"id": 53, "row": 17, "col": 15}, {"id": 54, "row": 23, "col": 15}, {"id": 55, "row": 20, "col": 23}, {"id": 56, "row": 20, "col": 13}, {"id": 57, "row": 22, "col": 13}, {"id": 58, "row": 8, "col": 29}, {"id": 59, "row": 20, "col": 0}, {"id": 60, "row": 15, "col": 33}, {"id": 61, "row": 23, "col": 23}, {"id": 62, "row": 21, "col": 24}, {"id": 63, "row": 14, "col": 31}, {"id": 64, "row": 17, "col": 7}, {"id": 65, "row": 23, "col": 14}, {"id": 66, "row": 20, "col": 9}, {"id": 67, "row": 21, "col": 28}, {"id": 68, "row": 23, "col": 33}, {"id": 69, "row": 16, "col": 31}, {"id": 70, "row": 23, "col": 11}, {"id": 71, "row": 2, "col": 5}, {"id": 72, "row": 24, "col": 27}, {"id": 73, "row": 21, "col": 23}, {"id": 74, "row": 15, "col": 3}, {"id": 75, "row": 23, "col": 1}, {"id": 76, "row": 8, "col": 13}, {"id": 77, "row": 24, "col": 16}, {"id": 78, "row": 11, "col": 25}, {"id": 79, "row": 20, "col": 2}]}, {"window": 12, "timestep": 60, "agent_id": 0, "current_pos": {"row": 23, "col": 19, "loc": 916}, "target_pos": {"row": 26, "col": 34, "loc": 1048}, "priority_rank": 14, "priority_percentile": 82.5, "critic_value": -32.8529, "reward": -215.0, "distance_to_goal": 15.0, "num_failed_calls": 2, "tasks_completed": 14, "total_distance_traveled": 47, "goal_reached": false, "unconstrained_path": [[23, 12], [24, 12], [24, 13], [24, 14], [24, 15], [24, 16], [24, 17], [24, 18], [24, 19], [24, 20], [24, 21], [24, 22], [24, 23], [24, 24], [24, 25], [24, 26], [24, 27], [24, 28], [24, 29], [24, 30], [24, 31], [24, 32], [24, 33], [24, 34], [25, 34], [26, 34]], "executed_window": [{"loc": 874, "row": 22, "col": 16, "timestep": 0}, {"loc": 913, "row": 23, "col": 16, "timestep": 1}, {"loc": 914, "row": 23, "col": 17, "timestep": 2}, {"loc": 915, "row": 23, "col": 18, "timestep": 3}, {"loc": 916, "row": 23, "col": 19, "timestep": 4}], "cumulative_path": [[22, 26], [22, 20], [22, 19], [22, 18], [22, 17], [21, 17], [21, 16], [21, 15], [21, 14], [20, 17], [20, 16], [20, 15], [20, 14], [21, 16], [22, 16], [21, 16], [20, 16], [20, 15], [20, 14], [21, 13], [21, 12], [21, 11], [21, 10], [21, 8], [20, 8], [20, 9], [19, 9], [18, 9], [17, 9], [16, 9], [15, 9], [16, 9], [17, 9], [19, 9], [20, 9], [21, 9], [22, 9], [23, 9], [23, 10], [23, 11], [22, 12], [22, 13], [22, 14], [22, 15], [23, 16], [23, 17], [23, 18], [23, 19]], "other_agents_pos": [{"id": 1, "row": 26, "col": 13}, {"id": 2, "row": 27, "col": 7}, {"id": 3, "row": 13, "col": 33}, {"id": 4, "row": 7, "col": 15}, {"id": 5, "row": 2, "col": 31}, {"id": 6, "row": 18, "col": 31}, {"id": 7, "row": 20, "col": 14}, {"id": 8, "row": 24, "col": 20}, {"id": 9, "row": 20, "col": 27}, {"id": 10, "row": 18, "col": 3}, {"id": 11, "row": 22, "col": 22}, {"id": 12, "row": 23, "col": 10}, {"id": 13, "row": 24, "col": 17}, {"id": 14, "row": 8, "col": 25}, {"id": 15, "row": 4, "col": 35}, {"id": 16, "row": 7, "col": 5}, {"id": 17, "row": 20, "col": 13}, {"id": 18, "row": 5, "col": 29}, {"id": 19, "row": 22, "col": 8}, {"id": 20, "row": 18, "col": 9}, {"id": 21, "row": 21, "col": 1}, {"id": 22, "row": 17, "col": 21}, {"id": 23, "row": 17, "col": 7}, {"id": 24, "row": 1, "col": 9}, {"id": 25, "row": 22, "col": 14}, {"id": 26, "row": 8, "col": 9}, {"id": 27, "row": 18, "col": 7}, {"id": 28, "row": 22, "col": 20}, {"id": 29, "row": 10, "col": 29}, {"id": 30, "row": 23, "col": 8}, {"id": 31, "row": 23, "col": 20}, {"id": 32, "row": 17, "col": 23}, {"id": 33, "row": 24, "col": 9}, {"id": 34, "row": 25, "col": 10}, {"id": 35, "row": 21, "col": 15}, {"id": 36, "row": 20, "col": 26}, {"id": 37, "row": 11, "col": 13}, {"id": 38, "row": 17, "col": 15}, {"id": 39, "row": 20, "col": 17}, {"id": 40, "row": 12, "col": 31}, {"id": 41, "row": 23, "col": 7}, {"id": 42, "row": 12, "col": 13}, {"id": 43, "row": 23, "col": 25}, {"id": 44, "row": 21, "col": 21}, {"id": 45, "row": 26, "col": 16}, {"id": 46, "row": 2, "col": 35}, {"id": 47, "row": 23, "col": 4}, {"id": 48, "row": 15, "col": 15}, {"id": 49, "row": 25, "col": 19}, {"id": 50, "row": 20, "col": 19}, {"id": 51, "row": 18, "col": 15}, {"id": 52, "row": 14, "col": 35}, {"id": 53, "row": 13, "col": 15}, {"id": 54, "row": 24, "col": 19}, {"id": 55, "row": 15, "col": 23}, {"id": 56, "row": 21, "col": 17}, {"id": 57, "row": 24, "col": 10}, {"id": 58, "row": 4, "col": 29}, {"id": 59, "row": 20, "col": 0}, {"id": 60, "row": 10, "col": 33}, {"id": 61, "row": 23, "col": 18}, {"id": 62, "row": 23, "col": 21}, {"id": 63, "row": 9, "col": 31}, {"id": 64, "row": 21, "col": 6}, {"id": 65, "row": 25, "col": 13}, {"id": 66, "row": 21, "col": 13}, {"id": 67, "row": 22, "col": 24}, {"id": 68, "row": 24, "col": 29}, {"id": 69, "row": 11, "col": 31}, {"id": 70, "row": 22, "col": 15}, {"id": 71, "row": 6, "col": 5}, {"id": 72, "row": 25, "col": 31}, {"id": 73, "row": 21, "col": 18}, {"id": 74, "row": 19, "col": 3}, {"id": 75, "row": 20, "col": 3}, {"id": 76, "row": 13, "col": 13}, {"id": 77, "row": 22, "col": 19}, {"id": 78, "row": 16, "col": 25}, {"id": 79, "row": 20, "col": 1}]}, {"window": 13, "timestep": 65, "agent_id": 0, "current_pos": {"row": 23, "col": 24, "loc": 921}, "target_pos": {"row": 26, "col": 34, "loc": 1048}, "priority_rank": 27, "priority_percentile": 66.2, "critic_value": -32.8522, "reward": -315.0, "distance_to_goal": 15.0, "num_failed_calls": 3, "tasks_completed": 14, "total_distance_traveled": 51, "goal_reached": false, "unconstrained_path": [[22, 16], [23, 16], [24, 16], [24, 17], [24, 18], [24, 19], [24, 20], [24, 21], [24, 22], [24, 23], [24, 24], [24, 25], [24, 26], [24, 27], [24, 28], [24, 29], [24, 30], [24, 31], [24, 32], [24, 33], [24, 34], [25, 34], [26, 34]], "executed_window": [{"loc": 917, "row": 23, "col": 20, "timestep": 0}, {"loc": 918, "row": 23, "col": 21, "timestep": 1}, {"loc": 919, "row": 23, "col": 22, "timestep": 2}, {"loc": 920, "row": 23, "col": 23, "timestep": 3}, {"loc": 921, "row": 23, "col": 24, "timestep": 4}], "cumulative_path": [[22, 26], [22, 20], [22, 19], [22, 18], [22, 17], [21, 17], [21, 16], [21, 15], [21, 14], [20, 17], [20, 16], [20, 15], [20, 14], [21, 16], [22, 16], [21, 16], [20, 16], [20, 15], [20, 14], [21, 13], [21, 12], [21, 11], [21, 10], [21, 8], [20, 8], [20, 9], [19, 9], [18, 9], [17, 9], [16, 9], [15, 9], [16, 9], [17, 9], [19, 9], [20, 9], [21, 9], [22, 9], [23, 9], [23, 10], [23, 11], [22, 12], [22, 13], [22, 14], [22, 15], [23, 16], [23, 17], [23, 18], [23, 19], [23, 21], [23, 22], [23, 23], [23, 24]], "other_agents_pos": [{"id": 1, "row": 22, "col": 14}, {"id": 2, "row": 27, "col": 7}, {"id": 3, "row": 18, "col": 33}, {"id": 4, "row": 6, "col": 15}, {"id": 5, "row": 7, "col": 31}, {"id": 6, "row": 21, "col": 30}, {"id": 7, "row": 16, "col": 13}, {"id": 8, "row": 23, "col": 16}, {"id": 9, "row": 20, "col": 32}, {"id": 10, "row": 20, "col": 4}, {"id": 11, "row": 22, "col": 19}, {"id": 12, "row": 28, "col": 10}, {"id": 13, "row": 26, "col": 16}, {"id": 14, "row": 3, "col": 25}, {"id": 15, "row": 9, "col": 35}, {"id": 16, "row": 12, "col": 5}, {"id": 17, "row": 24, "col": 12}, {"id": 18, "row": 10, "col": 29}, {"id": 19, "row": 23, "col": 12}, {"id": 20, "row": 13, "col": 9}, {"id": 21, "row": 22, "col": 4}, {"id": 22, "row": 21, "col": 20}, {"id": 23, "row": 12, "col": 7}, {"id": 24, "row": 4, "col": 9}, {"id": 25, "row": 23, "col": 18}, {"id": 26, "row": 10, "col": 9}, {"id": 27, "row": 13, "col": 7}, {"id": 28, "row": 23, "col": 24}, {"id": 29, "row": 15, "col": 29}, {"id": 30, "row": 23, "col": 6}, {"id": 31, "row": 24, "col": 24}, {"id": 32, "row": 12, "col": 23}, {"id": 33, "row": 21, "col": 9}, {"id": 34, "row": 30, "col": 10}, {"id": 35, "row": 20, "col": 19}, {"id": 36, "row": 16, "col": 25}, {"id": 37, "row": 6, "col": 13}, {"id": 38, "row": 21, "col": 15}, {"id": 39, "row": 24, "col": 16}, {"id": 40, "row": 17, "col": 31}, {"id": 41, "row": 26, "col": 7}, {"id": 42, "row": 7, "col": 13}, {"id": 43, "row": 22, "col": 21}, {"id": 44, "row": 22, "col": 17}, {"id": 45, "row": 21, "col": 16}, {"id": 46, "row": 7, "col": 35}, {"id": 47, "row": 21, "col": 5}, {"id": 48, "row": 10, "col": 15}, {"id": 49, "row": 24, "col": 21}, {"id": 50, "row": 23, "col": 17}, {"id": 51, "row": 20, "col": 18}, {"id": 52, "row": 19, "col": 35}, {"id": 53, "row": 8, "col": 15}, {"id": 54, "row": 23, "col": 21}, {"id": 55, "row": 10, "col": 23}, {"id": 56, "row": 20, "col": 21}, {"id": 57, "row": 24, "col": 5}, {"id": 58, "row": 9, "col": 29}, {"id": 59, "row": 16, "col": 1}, {"id": 60, "row": 5, "col": 33}, {"id": 61, "row": 22, "col": 16}, {"id": 62, "row": 22, "col": 18}, {"id": 63, "row": 14, "col": 31}, {"id": 64, "row": 17, "col": 7}, {"id": 65, "row": 24, "col": 17}, {"id": 66, "row": 20, "col": 17}, {"id": 67, "row": 22, "col": 22}, {"id": 68, "row": 26, "col": 28}, {"id": 69, "row": 16, "col": 31}, {"id": 70, "row": 21, "col": 17}, {"id": 71, "row": 11, "col": 5}, {"id": 72, "row": 28, "col": 31}, {"id": 73, "row": 17, "col": 17}, {"id": 74, "row": 24, "col": 3}, {"id": 75, "row": 20, "col": 8}, {"id": 76, "row": 17, "col": 13}, {"id": 77, "row": 24, "col": 22}, {"id": 78, "row": 11, "col": 25}, {"id": 79, "row": 15, "col": 1}]}, {"window": 14, "timestep": 70, "agent_id": 0, "current_pos": {"row": 23, "col": 29, "loc": 926}, "target_pos": {"row": 26, "col": 34, "loc": 1048}, "priority_rank": 8, "priority_percentile": 90.0, "critic_value": -32.8521, "reward": -415.0, "distance_to_goal": 15.0, "num_failed_calls": 4, "tasks_completed": 14, "total_distance_traveled": 55, "goal_reached": false, "unconstrained_path": [[23, 20], [24, 20], [24, 21], [24, 22], [24, 23], [24, 24], [24, 25], [24, 26], [24, 27], [24, 28], [24, 29], [24, 30], [24, 31], [24, 32], [24, 33], [24, 34], [25, 34], [26, 34]], "executed_window": [{"loc": 922, "row": 23, "col": 25, "timestep": 0}, {"loc": 923, "row": 23, "col": 26, "timestep": 1}, {"loc": 924, "row": 23, "col": 27, "timestep": 2}, {"loc": 925, "row": 23, "col": 28, "timestep": 3}, {"loc": 926, "row": 23, "col": 29, "timestep": 4}], "cumulative_path": [[22, 26], [22, 20], [22, 19], [22, 18], [22, 17], [21, 17], [21, 16], [21, 15], [21, 14], [20, 17], [20, 16], [20, 15], [20, 14], [21, 16], [22, 16], [21, 16], [20, 16], [20, 15], [20, 14], [21, 13], [21, 12], [21, 11], [21, 10], [21, 8], [20, 8], [20, 9], [19, 9], [18, 9], [17, 9], [16, 9], [15, 9], [16, 9], [17, 9], [19, 9], [20, 9], [21, 9], [22, 9], [23, 9], [23, 10], [23, 11], [22, 12], [22, 13], [22, 14], [22, 15], [23, 16], [23, 17], [23, 18], [23, 19], [23, 21], [23, 22], [23, 23], [23, 24], [23, 26], [23, 27], [23, 28], [23, 29]], "other_agents_pos": [{"id": 1, "row": 20, "col": 17}, {"id": 2, "row": 30, "col": 7}, {"id": 3, "row": 22, "col": 32}, {"id": 4, "row": 11, "col": 15}, {"id": 5, "row": 6, "col": 31}, {"id": 6, "row": 21, "col": 32}, {"id": 7, "row": 11, "col": 13}, {"id": 8, "row": 25, "col": 16}, {"id": 9, "row": 18, "col": 35}, {"id": 10, "row": 20, "col": 4}, {"id": 11, "row": 25, "col": 19}, {"id": 12, "row": 30, "col": 10}, {"id": 13, "row": 27, "col": 16}, {"id": 14, "row": 2, "col": 25}, {"id": 15, "row": 4, "col": 35}, {"id": 16, "row": 7, "col": 5}, {"id": 17, "row": 27, "col": 10}, {"id": 18, "row": 15, "col": 29}, {"id": 19, "row": 23, "col": 16}, {"id": 20, "row": 14, "col": 9}, {"id": 21, "row": 22, "col": 8}, {"id": 22, "row": 22, "col": 17}, {"id": 23, "row": 17, "col": 7}, {"id": 24, "row": 9, "col": 9}, {"id": 25, "row": 24, "col": 19}, {"id": 26, "row": 13, "col": 9}, {"id": 27, "row": 18, "col": 7}, {"id": 28, "row": 24, "col": 28}, {"id": 29, "row": 20, "col": 29}, {"id": 30, "row": 26, "col": 7}, {"id": 31, "row": 24, "col": 29}, {"id": 32, "row": 17, "col": 23}, {"id": 33, "row": 20, "col": 10}, {"id": 34, "row": 31, "col": 10}, {"id": 35, "row": 15, "col": 19}, {"id": 36, "row": 11, "col": 25}, {"id": 37, "row": 3, "col": 13}, {"id": 38, "row": 20, "col": 14}, {"id": 39, "row": 26, "col": 13}, {"id": 40, "row": 20, "col": 30}, {"id": 41, "row": 24, "col": 10}, {"id": 42, "row": 4, "col": 13}, {"id": 43, "row": 19, "col": 21}, {"id": 44, "row": 24, "col": 16}, {"id": 45, "row": 21, "col": 20}, {"id": 46, "row": 11, "col": 35}, {"id": 47, "row": 17, "col": 5}, {"id": 48, "row": 15, "col": 15}, {"id": 49, "row": 25, "col": 25}, {"id": 50, "row": 24, "col": 18}, {"id": 51, "row": 20, "col": 23}, {"id": 52, "row": 21, "col": 33}, {"id": 53, "row": 13, "col": 15}, {"id": 54, "row": 23, "col": 24}, {"id": 55, "row": 9, "col": 23}, {"id": 56, "row": 23, "col": 22}, {"id": 57, "row": 24, "col": 6}, {"id": 58, "row": 14, "col": 29}, {"id": 59, "row": 11, "col": 1}, {"id": 60, "row": 0, "col": 33}, {"id": 61, "row": 24, "col": 13}, {"id": 62, "row": 23, "col": 17}, {"id": 63, "row": 19, "col": 31}, {"id": 64, "row": 20, "col": 8}, {"id": 65, "row": 23, "col": 20}, {"id": 66, "row": 17, "col": 19}, {"id": 67, "row": 24, "col": 20}, {"id": 68, "row": 23, "col": 26}, {"id": 69, "row": 20, "col": 32}, {"id": 70, "row": 22, "col": 20}, {"id": 71, "row": 16, "col": 5}, {"id": 72, "row": 24, "col": 30}, {"id": 73, "row": 12, "col": 17}, {"id": 74, "row": 23, "col": 7}, {"id": 75, "row": 21, "col": 12}, {"id": 76, "row": 22, "col": 13}, {"id": 77, "row": 25, "col": 22}, {"id": 78, "row": 6, "col": 25}, {"id": 79, "row": 10, "col": 1}]}], "theory": "\n======================================================================================\nTHEORY & ARCHITECTURE: ROLLING-HORIZON PRIORITY-BASED PLANNING (RL-RH-PP)\n======================================================================================\n\n1. THE MULTI-AGENT PATH FINDING (MAPF) CHALLENGE:\n   In automated warehouses (e.g. Symbotic, Kiva), dozens to hundreds of mobile robots (drives)\n   must deliver inventory without colliding. Solving full-horizon optimal MAPF for 80+ agents\n   is NP-hard. Rolling-Horizon Planning plans short conflict-free windows iteratively.\n\n2. PRIORITY-BASED PLANNING (PP) & SIPP:\n   - Priority-based Planning plans agents sequentially according to a priority order pi.\n   - Higher-priority agents plan first and reserve spacetime corridors in a Spacetime Reservation Table.\n   - Lower-priority agents treat planned higher-priority paths as dynamic obstacles and find\n     conflict-free paths using SIPP (Safe Interval Path Planning).\n   - Problem: Bad priority orderings cause lower-priority agents to fail low-level planning or wait excessively.\n\n3. THE RL / PPO AGENT'S EXACT ROLE:\n   - Reinforcement Learning (PPO) does NOT plan low-level step-by-step motor controls!\n   - Instead, the PPO policy outputs the GLOBAL PRIORITY PERMUTATION pi in S_N at every planning window!\n   - Actor Network: An Encoder-Decoder Transformer with Multi-Head Attention.\n     * Takes each agent's individual unconstrained shortest path observation.\n     * Uses an autoregressive pointer / attention mechanism to order agents: pi = (pi_1, pi_2, ..., pi_N).\n   - Critic Network: GNN / Attention-based value estimator predicting expected long-term team return.\n\n4. EXACT OBSERVATION SPECIFICATION:\n   - Raw C++ Observation per agent: A sequence of spacetime states along its unconstrained shortest path:\n     [location, timestep, orientation]\n   - Gym Environment Observation Tensor: Shape (num_agents, observation_window) = (80, 40).\n     * For each agent i: obs[i, t] = location ID of planned path step at time t.\n     * If path length < 40, padded with G_size (rows * cols = 33 * 39 = 1287, representing an inactive/out-of-bounds token).\n   - Feature Meanings:\n     * Location ID: Flattened cell index in [0, rows*cols - 1].\n     * Relative displacement: next_direction = obs[:, 1] - obs[:, 0] gives immediate intended motion vector (+1, -1, +cols, -cols).\n\n5. EXACT ACTION SPECIFICATION:\n   - Action Space: A 2D array of shape (num_orders, num_agents) = (1, 80).\n   - Action Values: A permutation of agent IDs [0, 1, ..., 79].\n   - Meaning: The order in which the C++ low-level SIPP solver plans agents:\n     * First agent in pi plans with an empty reservation table (zero obstacles).\n     * Subsequent agents plan around all previously planned agents.\n\n6. ROLLING HORIZON EXECUTION:\n   - Planning Window (W_p = 20): SIPP plans collision-free paths 20 steps ahead.\n   - Simulation Window (W_s = 5): Only the first 5 steps of the planned path are physically executed.\n   - At step t + W_s, agents update their current locations, and the next planning cycle begins.\n======================================================================================\n"};
+
+  const canvas = document.getElementById('simCanvas');
+  const ctx = canvas.getContext('2d');
+  const frames = SIM_DATA.frames;
+  const meta = SIM_DATA.metadata;
+  const grid = SIM_DATA.grid;
+
+  let currentFrameIdx = 0;
+  let isPlaying = false;
+  let playInterval = null;
+  let speedMs = 600;
+
+  // Grid sizing
+  const CELL_SIZE = 16;
+  const PADDING = 15;
+  canvas.width = meta.cols * CELL_SIZE + PADDING * 2;
+  canvas.height = meta.rows * CELL_SIZE + PADDING * 2;
+
+  // Setup UI
+  document.getElementById('badge-agent-id').innerText = meta.focus_agent;
+  document.getElementById('obs-agent-id').innerText = meta.focus_agent;
+  document.getElementById('frameSlider').max = frames.length - 1;
+
+  // Build timeline list
+  const timelineEl = document.getElementById('timelineList');
+  frames.forEach((f, idx) => {
+    const div = document.createElement('div');
+    div.className = 'timeline-item' + (idx === 0 ? ' active' : '');
+    div.id = `timeline-item-${idx}`;
+    div.onclick = () => goToFrame(idx);
+    div.innerHTML = `<strong>Window ${f.window} (t=${f.timestep}):</strong> Pos (${f.current_pos.row}, ${f.current_pos.col}) &bull; Rank #${f.priority_rank} &bull; Dis ${f.distance_to_goal}`;
+    timelineEl.appendChild(div);
+  });
+
+  function renderGrid() {
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    for (let r = 0; r < meta.rows; r++) {
+      for (let c = 0; c < meta.cols; c++) {
+        const x = PADDING + c * CELL_SIZE;
+        const y = PADDING + r * CELL_SIZE;
+        const cell = grid[r][c];
+
+        if (cell === '@') {
+          ctx.fillStyle = '#1e293b'; // Obstacle/wall
+          ctx.fillRect(x, y, CELL_SIZE, CELL_SIZE);
+          ctx.strokeStyle = '#334155';
+          ctx.strokeRect(x, y, CELL_SIZE, CELL_SIZE);
+        } else if (cell === 'a' || cell === 'o' || cell === 'i' || cell === 'r') {
+          ctx.fillStyle = '#172554'; // Storage/workstations
+          ctx.fillRect(x, y, CELL_SIZE, CELL_SIZE);
+          ctx.strokeStyle = '#1e3a8a';
+          ctx.strokeRect(x, y, CELL_SIZE, CELL_SIZE);
+        } else {
+          ctx.fillStyle = '#0f172a'; // Travel corridor
+          ctx.fillRect(x, y, CELL_SIZE, CELL_SIZE);
+          ctx.strokeStyle = 'rgba(51, 65, 85, 0.2)';
+          ctx.strokeRect(x, y, CELL_SIZE, CELL_SIZE);
+        }
+      }
+    }
+  }
+
+  function renderFrame(frameIdx) {
+    const f = frames[frameIdx];
+    renderGrid();
+
+    // 1. Draw other agents (light slate dots)
+    ctx.fillStyle = '#64748b';
+    f.other_agents_pos.forEach(ag => {
+      const x = PADDING + ag.col * CELL_SIZE + CELL_SIZE / 2;
+      const y = PADDING + ag.row * CELL_SIZE + CELL_SIZE / 2;
+      ctx.beginPath();
+      ctx.arc(x, y, CELL_SIZE * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 2. Draw Start location
+    const startX = PADDING + meta.initial_pos.col * CELL_SIZE;
+    const startY = PADDING + meta.initial_pos.row * CELL_SIZE;
+    ctx.fillStyle = 'rgba(234, 179, 8, 0.4)';
+    ctx.fillRect(startX, startY, CELL_SIZE, CELL_SIZE);
+    ctx.strokeStyle = '#eab308';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(startX, startY, CELL_SIZE, CELL_SIZE);
+
+    // 3. Draw Target / Goal location
+    const goalX = PADDING + f.target_pos.col * CELL_SIZE;
+    const goalY = PADDING + f.target_pos.row * CELL_SIZE;
+    ctx.fillStyle = 'rgba(34, 197, 94, 0.4)';
+    ctx.fillRect(goalX, goalY, CELL_SIZE, CELL_SIZE);
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(goalX, goalY, CELL_SIZE, CELL_SIZE);
+
+    // 4. Draw Cumulative Historical Trail (past path)
+    if (f.cumulative_path && f.cumulative_path.length > 1) {
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      f.cumulative_path.forEach((pt, i) => {
+        const px = PADDING + pt[1] * CELL_SIZE + CELL_SIZE / 2;
+        const py = PADDING + pt[0] * CELL_SIZE + CELL_SIZE / 2;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    }
+
+    // 5. Draw SIPP Planned Horizon Path (W_p=20)
+    if (f.unconstrained_path && f.unconstrained_path.length > 1) {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      f.unconstrained_path.forEach((pt, i) => {
+        const px = PADDING + pt[1] * CELL_SIZE + CELL_SIZE / 2;
+        const py = PADDING + pt[0] * CELL_SIZE + CELL_SIZE / 2;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // 6. Draw Focus Agent Marker (Bright pulsing red/orange beacon)
+    const agX = PADDING + f.current_pos.col * CELL_SIZE + CELL_SIZE / 2;
+    const agY = PADDING + f.current_pos.row * CELL_SIZE + CELL_SIZE / 2;
+
+    // Outer glow
+    ctx.beginPath();
+    ctx.arc(agX, agY, CELL_SIZE * 0.75, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.3)';
+    ctx.fill();
+
+    // Core circle
+    ctx.beginPath();
+    ctx.arc(agX, agY, CELL_SIZE * 0.45, 0, Math.PI * 2);
+    ctx.fillStyle = '#ef4444';
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Agent ID text
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 8px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${meta.focus_agent}`, agX, agY);
+
+    // Update Telemetry & Text Panels
+    updateDashboardUI(f);
+  }
+
+  function updateDashboardUI(f) {
+    document.getElementById('frameSlider').value = currentFrameIdx;
+    document.getElementById('frameCounter').innerText = `${currentFrameIdx + 1} / ${frames.length}`;
+
+    document.getElementById('stat-pos').innerText = `(${f.current_pos.row}, ${f.current_pos.col})`;
+    document.getElementById('stat-rank').innerText = `#${f.priority_rank} (${f.priority_percentile}%)`;
+    document.getElementById('stat-dis').innerText = `${f.distance_to_goal.toFixed(1)}`;
+    document.getElementById('stat-tasks').innerText = `${f.tasks_completed}`;
+
+    document.getElementById('table-curr-coord').innerText = `(${f.current_pos.row}, ${f.current_pos.col}) [ID: ${f.current_pos.loc}]`;
+    document.getElementById('table-goal-coord').innerText = `(${f.target_pos.row}, ${f.target_pos.col}) [ID: ${f.target_pos.loc}]`;
+    document.getElementById('table-critic-val').innerText = `${f.critic_value}`;
+    document.getElementById('table-dist-val').innerText = `${f.total_distance_traveled} steps`;
+
+    // Compute direction vector
+    if (f.executed_window && f.executed_window.length > 1) {
+      const dr = f.executed_window[1].row - f.executed_window[0].row;
+      const dc = f.executed_window[1].col - f.executed_window[0].col;
+      let dirStr = `Row &Delta;=${dr}, Col &Delta;=${dc}`;
+      if (dr === -1) dirStr += " (North &uarr;)";
+      else if (dr === 1) dirStr += " (South &darr;)";
+      else if (dc === 1) dirStr += " (East &rarr;)";
+      else if (dc === -1) dirStr += " (West &larr;)";
+      else dirStr += " (Wait)";
+      document.getElementById('table-action-vec').innerHTML = dirStr;
+    }
+
+    // Timeline item highlighting
+    document.querySelectorAll('.timeline-item').forEach((el, idx) => {
+      if (idx === currentFrameIdx) {
+        el.classList.add('active');
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } else {
+        el.classList.remove('active');
+      }
+    });
+  }
+
+  function goToFrame(idx) {
+    currentFrameIdx = Math.max(0, Math.min(frames.length - 1, idx));
+    renderFrame(currentFrameIdx);
+  }
+
+  function stepFrame(delta) {
+    pause();
+    goToFrame(currentFrameIdx + delta);
+  }
+
+  function onSliderChange(val) {
+    pause();
+    goToFrame(parseInt(val, 10));
+  }
+
+  function resetSim() {
+    pause();
+    goToFrame(0);
+  }
+
+  function togglePlay() {
+    if (isPlaying) pause();
+    else play();
+  }
+
+  function play() {
+    if (isPlaying) return;
+    isPlaying = true;
+    document.getElementById('playBtn').innerHTML = '&#10074;&#10074; Pause';
+    playInterval = setInterval(() => {
+      if (currentFrameIdx >= frames.length - 1) {
+        pause();
+      } else {
+        currentFrameIdx++;
+        renderFrame(currentFrameIdx);
+      }
+    }, speedMs);
+  }
+
+  function pause() {
+    isPlaying = false;
+    document.getElementById('playBtn').innerHTML = '&#9654; Play';
+    if (playInterval) {
+      clearInterval(playInterval);
+      playInterval = null;
+    }
+  }
+
+  function changeSpeed(ms) {
+    speedMs = parseInt(ms, 10);
+    if (isPlaying) {
+      pause();
+      play();
+    }
+  }
+
+  // Initial draw
+  renderFrame(0);
+</script>
+</body>
+</html>

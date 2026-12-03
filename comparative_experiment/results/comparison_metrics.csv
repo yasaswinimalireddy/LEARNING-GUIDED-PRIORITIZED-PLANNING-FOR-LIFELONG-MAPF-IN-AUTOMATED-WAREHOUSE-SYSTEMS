@@ -1,0 +1,7 @@
+Method,Completed Steps,Final Throughput,Throughput/100 Steps,Path Length,Avg Path Length/Task,Mean Plan Time (ms),Std Plan Time (ms),Total Plan Time (s),Total Conflicts
+"RL-RH-PP (Trained PPO)",40,0,0.0,5235,5235.0,6.036,13.517,0.2415,0
+"Hierarchical (Shallow: depth 1, beam 1)",40,0,0.0,5389,5389.0,1.261,7.427,0.0504,0
+"Hierarchical (Medium: depth 2, beam 3)",40,1,2.5,5145,5145.0,0.057,0.024,0.0023,0
+"Hierarchical (Deep: depth 3, beam 6)",40,0,0.0,5113,5113.0,0.062,0.026,0.0025,0
+"Hybrid RL + Hierarchical (Medium)",40,0,0.0,5303,5303.0,5.086,7.526,0.2034,0
+"Hybrid RL + Hierarchical (Deep)",40,2,5.0,5000,2500.0,3.797,0.894,0.1519,0

@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# C++ build artifacts & compiled binaries
+build/
+*.so
+*.pyd
+*.dll
+*.o
+*.obj
+
+# Logs & temporary outputs
+*.log
+cpp_logs/
+exp/
+.kilo/
+
+# Research reports, documents, presentations & personal files
+*.pdf
+*.docx
+*.doc
+*.pptx
+*.ppt
+*.idf
+UROP_*.md
+*report*
+*Report*
+
+# Large intermediate checkpoints (keep epoch-0030 for demo)
+checkpoints/epoch-000*.pt
+checkpoints/epoch-001*.pt
+checkpoints/epoch-002*.pt

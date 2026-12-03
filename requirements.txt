@@ -1,0 +1,15 @@
+torch
+numpy
+PyYAML
+tianshou
+tensorboard-logger
+gym
+gymnasium
+shimmy
+tqdm
+matplotlib
+scipy
+fastapi
+uvicorn
+pybind11
+protobuf<4

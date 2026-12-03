@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RL-RH-PP: Warehouse Simulation &amp; Hierarchical Search</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>RL-RH-PP: Learning-Guided Prioritized Planning</h1>
+      <p>Lifelong Multi-Agent Path Finding — Symbotic 33×39 Warehouse</p>
+    </div>
+  </header>
+
+  <main>
+    <div class="controls-bar">
+      <button class="btn primary" id="btnPlay">▶ Play</button>
+      <button class="btn" id="btnPause">⏸ Pause</button>
+      <button class="btn" id="btnStep">⏭ Step</button>
+      <button class="btn" id="btnReset">↺ Reset</button>
+      <label style="font-size:0.82rem;color:var(--muted);">
+        Speed: <span id="speedVal">2.0</span> Hz
+        <input type="range" id="speedSlider" min="0.5" max="8" step="0.5" value="2" />
+      </label>
+      <label style="font-size:0.82rem;color:var(--muted);">
+        Mode:
+        <select id="modeSelect"></select>
+      </label>
+      <label style="font-size:0.82rem;color:var(--muted);">
+        Agents:
+        <select id="agentSelect">
+          <option value="5">5 Agents</option>
+          <option value="10">10 Agents</option>
+          <option value="20">20 Agents</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="metrics-strip">
+      <div class="metric-box"><div class="label">Step</div><div class="val" id="mStep">0</div></div>
+      <div class="metric-box"><div class="label">Tasks Done</div><div class="val" id="mTasks">0</div></div>
+      <div class="metric-box"><div class="label">Path Length</div><div class="val" id="mPathLen">0</div></div>
+      <div class="metric-box"><div class="label">Plan Time (ms)</div><div class="val" id="mPlanMs">0.0</div></div>
+      <div class="metric-box"><div class="label">Expanded Nodes</div><div class="val" id="mNodes">0</div></div>
+      <div class="metric-box"><div class="label">Memory Hit Rate</div><div class="val" id="mHitRate">0%</div></div>
+      <div class="metric-box"><div class="label">Search Depth</div><div class="val" id="mDepth">1</div></div>
+      <div class="metric-box"><div class="label">SIPP Failures</div><div class="val" id="mFailures">0</div></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>2D Warehouse Simulation <span style="font-size:0.75rem;color:var(--muted);">Lifelong Pickup ↔ Drop-off</span></h2>
+        <canvas id="warehouseCanvas" width="780" height="660"></canvas>
+        <div class="legend">
+          <span><i class="dot" style="background:#cbd5e1;"></i> Obstacle (@/a)</span>
+          <span><i class="dot" style="background:#f8fafc;border:1px solid #cbd5e1;"></i> Free (.)</span>
+          <span><i class="dot" style="background:#bbf7d0;"></i> Pickup (i)</span>
+          <span><i class="dot" style="background:#fed7aa;"></i> Drop-off (o)</span>
+          <span><i class="dot" style="background:#2563eb;"></i> Robot &amp; Path</span>
+          <span><i class="dot" style="background:#d97706;"></i> Goal</span>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="card">
+          <h2>Hierarchical Search Tree <span id="treeSummary" style="font-size:0.75rem;color:var(--muted);">—</span></h2>
+          <canvas id="searchTreeCanvas" width="560" height="300"></canvas>
+          <div class="legend">
+            <span><i class="dot" style="background:#16a34a;"></i> Selected Branch</span>
+            <span><i class="dot" style="background:#2563eb;"></i> Evaluated Branch</span>
+            <span><i class="dot" style="background:#dc2626;"></i> Rejected (SIPP Fail)</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Agent Decisions &amp; Selected Paths</h2>
+          <table>
+            <thead><tr><th>ID</th><th>Pos (r,c)</th><th>Goal (r,c)</th><th>Task</th><th>Path Len</th></tr></thead>
+            <tbody id="agentsTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
